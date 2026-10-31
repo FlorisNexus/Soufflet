@@ -11,10 +11,13 @@ import fs from 'node:fs'
 
 const hasCert = fs.existsSync('./localhost-key.pem') && fs.existsSync('./localhost.pem')
 
-export default defineConfig({
+// `--mode http` forces plain HTTP: http://localhost is already a secure context
+// (microphone allowed), and browsers that don't trust the mkcert CA can open it.
+// HTTPS is only required when reaching the dev server from another device on the LAN.
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   server: {
-    https: hasCert ? {
+    https: hasCert && mode !== 'http' ? {
       key: fs.readFileSync('./localhost-key.pem'),
       cert: fs.readFileSync('./localhost.pem'),
     } : undefined,
@@ -47,4 +50,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
