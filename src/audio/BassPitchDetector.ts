@@ -15,6 +15,7 @@
 
 import { PitchDetector as PitchyDetector } from 'pitchy'
 import { frequencyToMidi } from '../constants/notes'
+import { BASS_STABILIZER, INITIAL_STABILIZER, stabilize, type StabilizerState } from './noteStabilizer'
 
 export type BasssNote = {
   midiNote: number
@@ -26,10 +27,7 @@ export type BasssNote = {
 const LOWPASS_CUTOFF_HZ = 180   // attenuates right-hand notes while passing bass reeds
 const LOWPASS_Q = 2.5           // slightly steeper rolloff
 const BUFFER_SIZE = 4096        // larger buffer → better low-frequency resolution
-const CLARITY_THRESHOLD = 0.72  // more lenient than right-hand (bass reeds are noisier)
-const BASS_MIDI_MIN = 24        // C1  (~32 Hz)
-const BASS_MIDI_MAX = 55        // G3  (~196 Hz, slightly above cutoff so 2nd harmonic can help)
-const HOLDOFF_MS = 150          // longer holdoff than right-hand (bass articulation is slower)
+// Clarity thresholds, accepted range (C1–G3) and hold times: see BASS_STABILIZER.
 
 export class BassPitchDetector {
   private ctx: AudioContext | null = null
@@ -37,8 +35,8 @@ export class BassPitchDetector {
   private detector = PitchyDetector.forFloat32Array(BUFFER_SIZE)
   private onDetect: ((note: BasssNote | null) => void) | null = null
 
-  private lastValid: BasssNote | null = null
-  private lastValidAt = 0
+  private stabilizer: StabilizerState = INITIAL_STABILIZER
+  private lastGood: BasssNote | null = null
 
   start(stream: MediaStream, onDetect: (note: BasssNote | null) => void): void {
     this.stop()
@@ -57,19 +55,17 @@ export class BassPitchDetector {
       this.processor.onaudioprocess = (e) => {
         const buffer = e.inputBuffer.getChannelData(0)
         const [freq, clarity] = this.detector.findPitch(buffer, this.ctx!.sampleRate)
-        const midi = frequencyToMidi(freq)
-
-        if (clarity >= CLARITY_THRESHOLD && freq > 0 && midi >= BASS_MIDI_MIN && midi <= BASS_MIDI_MAX) {
-          const note: BasssNote = { midiNote: midi, pitchClass: midi % 12, frequency: freq, clarity }
-          this.lastValid = note
-          this.lastValidAt = Date.now()
-          this.onDetect?.(note)
-        } else if (this.lastValid && Date.now() - this.lastValidAt < HOLDOFF_MS) {
-          this.onDetect?.(this.lastValid)
-        } else {
-          this.lastValid = null
-          this.onDetect?.(null)
-        }
+        let sum = 0
+        for (let k = 0; k < buffer.length; k++) sum += buffer[k] * buffer[k]
+        const { state, note, fresh } = stabilize(
+          this.stabilizer,
+          { midi: freq > 0 ? frequencyToMidi(freq) : null, clarity, rms: Math.sqrt(sum / buffer.length), nowMs: performance.now() },
+          BASS_STABILIZER,
+        )
+        this.stabilizer = state
+        if (note === null) this.lastGood = null
+        else if (fresh || this.lastGood?.midiNote !== note) this.lastGood = { midiNote: note, pitchClass: note % 12, frequency: freq, clarity }
+        this.onDetect?.(this.lastGood)
       }
 
       source.connect(filter)
@@ -87,8 +83,8 @@ export class BassPitchDetector {
     this.processor = null
     void this.ctx?.close()
     this.ctx = null
-    this.lastValid = null
-    this.lastValidAt = 0
+    this.stabilizer = INITIAL_STABILIZER
+    this.lastGood = null
     this.onDetect = null
   }
 }

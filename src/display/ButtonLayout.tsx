@@ -2,11 +2,10 @@
  * @file ButtonLayout.tsx
  * @description 5-row SVG rendering of the accordion's right-hand button grid.
  *
- * WHY two orientations: Free Play uses `vertical` (default) so the on-screen
+ * WHY two orientations: every page uses `vertical` (default) so the on-screen
  * keyboard matches what the player sees when looking at their accordion —
- * rangée 1 on the right, lowest pitch at the top. Player mode keeps
- * `horizontal` because FallingNotes's x-coordinates are tuned to that layout
- * and will be migrated in a future pass.
+ * rangée 1 on the right, lowest pitch at the top. `horizontal` is kept for
+ * compact contexts.
  *
  * In `vertical` mode:
  *   - X axis: rows (row 0 = Florian's rangée 1 = rightmost).
@@ -26,12 +25,32 @@ import {
 } from '../constants/layouts'
 import { midiToColor, midiToFrenchName } from '../constants/notes'
 
+/** One of the next notes to play, optionally with the suggested button and finger. */
+export type UpcomingNote = {
+  midi: number
+  /** Suggested button; when absent, the principal button for `midi`. */
+  row?: number
+  col?: number
+  /** Suggested finger (2–5). When given, the badge shows it instead of the order. */
+  finger?: number
+}
+
+/** Badge colours by order: now, next, after. */
+const BADGE_FILL = ['#F59E0B', '#E5E7EB', '#6B7280']
+
 type Props = {
   system: AccordionSystem
   activeMidi: number | null
   targetMidiNote?: number | null
-  /** Display orientation. Default `vertical` (Free Play, first-person view).
-   *  Pass `horizontal` for Player mode (FallingNotes alignment). */
+  /**
+   * Next notes to play, in order. Their buttons get a badge — the suggested finger, or
+   * the order (1 = now, 2, 3) — coloured by order (orange = now), so the hand path is
+   * visible before the notes arrive. The first one is the target ring.
+   */
+  upcoming?: readonly UpcomingNote[]
+  /** Scale the keyboard to the container height instead of its natural size (no scrolling while playing). */
+  fit?: boolean
+  /** Display orientation. Default `vertical` (first-person view). */
   orientation?: 'vertical' | 'horizontal'
 }
 
@@ -66,9 +85,25 @@ export default function ButtonLayout({
   system,
   activeMidi,
   targetMidiNote,
+  upcoming = [],
+  fit = false,
   orientation = 'vertical',
 }: Props) {
   const buttons = getAllButtons(system)
+  // One badge per button (a repeated note keeps its earliest place in the order).
+  const badges = new Map<string, { order: number; label: number }>()
+  upcoming.forEach((u, order) => {
+    const pos = u.row !== undefined && u.col !== undefined
+      ? { row: u.row, col: u.col }
+      : buttons.find(b => b.midi === u.midi && !b.isDuplicate)
+    if (!pos) return
+    const key = `${pos.row}-${pos.col}`
+    if (!badges.has(key)) badges.set(key, { order, label: u.finger ?? order + 1 })
+  })
+  // Target ring: the suggested button when known, otherwise every button of that note.
+  const next = upcoming[0]
+  const targetKey = targetMidiNote == null && next?.row !== undefined && next.col !== undefined ? `${next.row}-${next.col}` : null
+  const targetMidi = targetMidiNote ?? next?.midi ?? null
   const activePositions = activeMidi !== null ? getButtonsForMidi(system, activeMidi) : []
   const activeKeys = new Set(activePositions.map(b => `${b.row}-${b.col}`))
   const activeColor = activeMidi !== null ? midiToColor(activeMidi) : null
@@ -100,12 +135,21 @@ export default function ButtonLayout({
     return H_PAD + H_BTN + row * H_V_GAP
   }
 
+  const fitted = fit && isVertical
+  const outerClass = fitted
+    ? 'h-full w-full flex justify-center'
+    : isVertical ? 'flex items-start justify-center' : 'flex flex-col items-center gap-3 w-full'
+  const innerClass = fitted
+    ? 'h-full flex justify-center'
+    : isVertical ? 'overflow-y-auto' : 'w-full overflow-x-auto pb-2 hide-scrollbar flex justify-center'
+
   return (
-    <div className={isVertical ? 'flex items-start justify-center' : 'flex flex-col items-center gap-3 w-full'}>
-      <div className={isVertical ? 'overflow-y-auto' : 'w-full overflow-x-auto pb-2 hide-scrollbar flex justify-center'}>
+    <div className={outerClass}>
+      <div className={innerClass}>
         <svg
-          width={svgWidth}
-          height={svgHeight}
+          width={fitted ? undefined : svgWidth}
+          height={fitted ? undefined : svgHeight}
+          style={fitted ? { height: '100%', width: 'auto', maxWidth: '100%' } : undefined}
           viewBox={`0 0 ${svgWidth} ${svgHeight}`}
           className="drop-shadow-2xl"
           aria-label="Clavier accordéon main droite — 5 rangées"
@@ -115,7 +159,8 @@ export default function ButtonLayout({
             const cy = getCy(row, col)
 
             const isActive = activeKeys.has(`${row}-${col}`)
-            const isTarget = targetMidiNote === midi
+            const isTarget = targetKey !== null ? targetKey === `${row}-${col}` : targetMidi === midi
+            const badge = badges.get(`${row}-${col}`)
 
             let fill: string
             let stroke: string
@@ -133,7 +178,7 @@ export default function ButtonLayout({
               stroke = '#fff'
               strokeWidth = 3
               textColor = '#000'
-              pulse = true
+              // Solid, no pulse: a note being held must look held, not blinking.
             } else if (isTarget) {
               fill = '#4B5563'
               stroke = '#F59E0B'
@@ -180,6 +225,29 @@ export default function ButtonLayout({
                 >
                   {midiToFrenchName(midi)}
                 </text>
+                {badge && (
+                  <g data-testid={`badge-${badge.order + 1}`} data-label={badge.label} className="pointer-events-none select-none">
+                    <circle
+                      cx={cx + btnRadius * 0.8}
+                      cy={cy - btnRadius * 0.8}
+                      r={8}
+                      fill={BADGE_FILL[badge.order] ?? BADGE_FILL[2]}
+                      stroke="#0b0b14"
+                      strokeWidth={1.5}
+                    />
+                    <text
+                      x={cx + btnRadius * 0.8}
+                      y={cy - btnRadius * 0.8 + 0.5}
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      fontSize={10}
+                      fontWeight="bold"
+                      fill="#000"
+                    >
+                      {badge.label}
+                    </text>
+                  </g>
+                )}
               </g>
             )
           })}

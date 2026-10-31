@@ -7,9 +7,12 @@ import { useState } from 'react'
 import { SONGS } from '../songs/songLoader'
 import { progressStore } from '../store/progressStore'
 import type { Song } from '../songs/schema'
+import PathSection from '../display/PathSection'
+import type { Hands } from '../practice/hands'
 
 type Props = {
-  onPlay: (song: Song) => void
+  /** `hands` comes from a learning-path step that is about one hand (or both). */
+  onPlay: (song: Song, hands?: Hands) => void
   onListen: (song: Song) => void
   onFreePlay: () => void
   onRecalibrate: () => void
@@ -73,7 +76,11 @@ export default function Home({ onPlay, onListen, onFreePlay, onRecalibrate }: Pr
           </div>
         </button>
 
+        {/* Learning path: exercises before songs */}
+        <PathSection onPlay={onPlay} onListen={onListen} />
+
         {/* Song Library Grid */}
+        <h2 className="text-2xl font-black text-white mb-4 px-1">🎵 Morceaux</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {SONGS.map((song, index) => {
             const plays = progressStore.getPlays(song.id)

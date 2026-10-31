@@ -1,0 +1,26 @@
+{
+  "id": "ex-phrase-musette",
+  "title": "Phrase musette",
+  "bpm": 96,
+  "tip": "Une petite phrase de valse à trois temps : la note d'approche (Ré# juste avant Mi) fait tout le charme du musette.",
+  "notes": [
+    { "midiNote": 63, "startBeat": 0, "durationBeats": 1 },
+    { "midiNote": 64, "startBeat": 1, "durationBeats": 2 },
+    { "midiNote": 67, "startBeat": 3, "durationBeats": 1 },
+    { "midiNote": 71, "startBeat": 4, "durationBeats": 1 },
+    { "midiNote": 69, "startBeat": 5, "durationBeats": 1 },
+    { "midiNote": 67, "startBeat": 6, "durationBeats": 1 },
+    { "midiNote": 64, "startBeat": 7, "durationBeats": 1 },
+    { "midiNote": 63, "startBeat": 8, "durationBeats": 1 },
+    { "midiNote": 64, "startBeat": 9, "durationBeats": 3 },
+    { "midiNote": 66, "startBeat": 12, "durationBeats": 1 },
+    { "midiNote": 67, "startBeat": 13, "durationBeats": 2 },
+    { "midiNote": 69, "startBeat": 15, "durationBeats": 1 },
+    { "midiNote": 72, "startBeat": 16, "durationBeats": 1 },
+    { "midiNote": 71, "startBeat": 17, "durationBeats": 1 },
+    { "midiNote": 69, "startBeat": 18, "durationBeats": 1 },
+    { "midiNote": 66, "startBeat": 19, "durationBeats": 1 },
+    { "midiNote": 64, "startBeat": 20, "durationBeats": 1 },
+    { "midiNote": 67, "startBeat": 21, "durationBeats": 3 }
+  ]
+}

@@ -345,7 +345,7 @@ export default function FreePlay({ system, onBack, onRecalibrate }: Props) {
 
         {/* ── RIGHT PANEL — right-hand keyboard ──────────────────────── */}
         <aside
-          className="shrink-0 flex items-start justify-center overflow-y-auto border-l"
+          className="shrink-0 border-l"
           style={{
             width: '24rem',
             borderColor: 'rgba(255,255,255,0.06)',
@@ -354,7 +354,7 @@ export default function FreePlay({ system, onBack, onRecalibrate }: Props) {
             boxShadow: '-1px 0 0 0 rgba(245,158,11,0.08)',
           }}
         >
-          <ButtonLayout system={system} activeMidi={liveNote} />
+          <ButtonLayout system={system} activeMidi={liveNote} fit />
         </aside>
 
       </div>

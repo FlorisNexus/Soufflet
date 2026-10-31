@@ -1,0 +1,17 @@
+{
+  "id": "ex-une-rangee",
+  "title": "Une rangée entière",
+  "bpm": 70,
+  "tip": "Toujours la rangée 2 : chaque bouton plus bas sonne trois demi-tons plus haut. Sens la rangée glisser sous le doigt.",
+  "notes": [
+    { "midiNote": 57, "startBeat": 0, "durationBeats": 1 },
+    { "midiNote": 60, "startBeat": 1, "durationBeats": 1 },
+    { "midiNote": 63, "startBeat": 2, "durationBeats": 1 },
+    { "midiNote": 66, "startBeat": 3, "durationBeats": 1 },
+    { "midiNote": 69, "startBeat": 4, "durationBeats": 1 },
+    { "midiNote": 66, "startBeat": 5, "durationBeats": 1 },
+    { "midiNote": 63, "startBeat": 6, "durationBeats": 1 },
+    { "midiNote": 60, "startBeat": 7, "durationBeats": 1 },
+    { "midiNote": 57, "startBeat": 8, "durationBeats": 2 }
+  ]
+}

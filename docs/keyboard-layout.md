@@ -208,6 +208,36 @@ Le Continental italien est l'héritier direct des accordéons diatoniques popula
 
 ---
 
+## Main gauche (basses) — pas encore vérifiée sur ton accordéon
+
+Contrairement à la main droite, **rien n'a été mesuré** côté basses. L'app suppose une
+disposition Stradella standard ; tant que tu ne l'as pas confirmée, le schéma des basses est
+une hypothèse.
+
+**Ce que l'app suppose** (code : [`src/constants/stradella.ts`](../src/constants/stradella.ts)) :
+
+| Point | Hypothèse |
+|---|---|
+| Ordre des colonnes | cycle des quintes, **Do au milieu** : … Lab, Mib, Sib, **Fa, Do, Sol**, Ré, La, Mi, Si … — Fa juste au-dessus de Do (vers ta tête), Sol juste en dessous |
+| Repère | le bouton de basse **Do** porte un repère (creux ou strass) |
+| Rangées, depuis le soufflet | contre-basse (tierce majeure : Mi pour Do), basse, accord majeur, mineur, 7e, diminué |
+| Accords de 7e et diminués | 3 sons, sans la quinte (Sol7 = Sol Si Fa) |
+| Doigtés | basse 3, contre-basse 4, accord 2 |
+| Nombre de basses | non pris en compte : l'ordre autour de Do est le même de 48 à 120 basses |
+
+**À vérifier** (le mode libre affiche la basse entendue) :
+
+1. Combien de basses (48, 72, 80, 96, 120) et de rangées : un 80 basses n'a pas de rangée « diminué ».
+2. Quel(s) bouton(s) portent un repère : Do seulement, ou aussi Mi et Lab ?
+3. Depuis la basse Do, le bouton **vers le haut** joue-t-il Fa, et celui **vers le bas** Sol ?
+4. Depuis le soufflet, l'ordre est-il bien contre-basse puis basse ?
+5. Tes accords de 7e ont-ils 3 sons ou 4 ?
+
+Si quelque chose diffère : corriger `PHYSICAL_PITCH_CLASSES` / `LEFT_KIND_ROW` dans `stradella.ts`,
+les tests de `src/display/BassLayout.test.tsx`, puis cette section.
+
+---
+
 ## Calibration dans l'app
 
 Au premier lancement, l'app demande de jouer **rangée 2 position 6** :

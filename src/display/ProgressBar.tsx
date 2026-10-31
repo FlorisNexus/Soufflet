@@ -1,10 +1,12 @@
 /**
  * @file ProgressBar.tsx
  * @description Seekable progress bar showing current position in the song.
- * Click or drag to jump to any position. Shows elapsed / total time.
+ * Click or drag to jump to any position. Shows elapsed / total time and, when
+ * practising a passage, the A-B loop region.
  */
 
 import { useRef, useEffect } from 'react'
+import type { LoopRange } from '../practice/loop'
 
 type Props = {
   currentBeat: number
@@ -13,6 +15,10 @@ type Props = {
   tempoMultiplier: number
   onSeek: (beat: number) => void
   color?: string
+  /** Active A-B loop, drawn as a highlighted region. */
+  loop?: LoopRange | null
+  /** A marker placed, B not yet. */
+  loopDraftStart?: number | null
 }
 
 function formatTime(seconds: number): string {
@@ -28,7 +34,10 @@ export default function ProgressBar({
   tempoMultiplier,
   onSeek,
   color = '#f59e0b',
+  loop = null,
+  loopDraftStart = null,
 }: Props) {
+  const pct = (beat: number) => (totalBeats > 0 ? (Math.min(beat, totalBeats) / totalBeats) * 100 : 0)
   const barRef = useRef<HTMLDivElement>(null)
   const isDragging = useRef(false)
 
@@ -84,6 +93,26 @@ export default function ProgressBar({
         style={{ background: 'rgba(255,255,255,0.08)' }}
         onMouseDown={handleMouseDown}
       >
+        {/* A-B loop region */}
+        {loop && (
+          <div
+            data-testid="loop-region"
+            className="absolute -top-1 -bottom-1 rounded pointer-events-none"
+            style={{
+              left: `${pct(loop.startBeat)}%`,
+              width: `${pct(loop.endBeat) - pct(loop.startBeat)}%`,
+              background: 'rgba(56,189,248,0.25)',
+              border: '1px solid rgba(56,189,248,0.7)',
+            }}
+          />
+        )}
+        {loopDraftStart !== null && !loop && (
+          <div
+            data-testid="loop-draft"
+            className="absolute -top-1.5 -bottom-1.5 w-0.5 pointer-events-none"
+            style={{ left: `${pct(loopDraftStart)}%`, background: '#38bdf8' }}
+          />
+        )}
         {/* Fill */}
         <div
           className="absolute left-0 top-0 bottom-0 rounded-full pointer-events-none"

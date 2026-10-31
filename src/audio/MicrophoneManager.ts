@@ -4,6 +4,17 @@
  */
 
 /**
+ * Raw capture: the browser defaults (echo cancellation, noise suppression,
+ * automatic gain) are tuned for speech and progressively flatten a sustained
+ * instrument tone, which makes pitch detection drop out on long notes.
+ */
+export const RAW_AUDIO: MediaTrackConstraints = {
+  echoCancellation: false,
+  noiseSuppression: false,
+  autoGainControl: false,
+}
+
+/**
  * Service class that handles microphone access and AudioContext lifecycle.
  * Equivalent to an Angular DeviceService.
  */
@@ -19,7 +30,7 @@ export class MicrophoneManager {
   async start(): Promise<AudioContext> {
     if (this.context) return this.context
 
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: RAW_AUDIO, video: false })
     this.context = new AudioContext()
     this.sourceNode = this.context.createMediaStreamSource(this.stream)
     return this.context

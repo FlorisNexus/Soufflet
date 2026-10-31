@@ -3,7 +3,7 @@
  * @description Coordinates microphone access and pitch detection.
  */
 
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useRef, useEffect, type RefObject } from 'react'
 import { MicrophoneManager } from '../audio/MicrophoneManager'
 import { PitchDetector, type DetectedNote } from '../audio/PitchDetector'
 import type { AccordionSystem } from '../constants/layouts'
@@ -25,6 +25,11 @@ type AudioState = {
  * Return type for the useAudio hook.
  */
 type UseAudioReturn = AudioState & {
+  /**
+   * Latest heard MIDI value, written directly from the audio callback. Consumers that
+   * poll every frame (the note judge) read this instead of waiting for a React render.
+   */
+  midiRef: RefObject<number | null>
   /** Starts the microphone and detection pipeline */
   startListening: () => Promise<void>
   /** Stops the microphone and detection pipeline */
@@ -48,6 +53,7 @@ export function useAudio(system: AccordionSystem): UseAudioReturn {
   const micRef = useRef(new MicrophoneManager())
   const detectorRef = useRef(new PitchDetector())
   const mapperRef = useRef(new NoteMapper(system))
+  const midiRef = useRef<number | null>(null)
 
   // Sync the mapper when the system preference changes (C ↔ B)
   useEffect(() => {
@@ -72,6 +78,7 @@ export function useAudio(system: AccordionSystem): UseAudioReturn {
       const source = micRef.current.getSourceNode()
       detectorRef.current.start(context, source, (detected: DetectedNote | null) => {
         const mappedNote = detected ? mapperRef.current.map(detected.midiNote) : null
+        midiRef.current = mappedNote?.midiNote ?? null
         setState(prev => ({ ...prev, detectedNote: mappedNote }))
       })
       setState(prev => ({ ...prev, isListening: true, error: null }))
@@ -84,8 +91,9 @@ export function useAudio(system: AccordionSystem): UseAudioReturn {
   const stopListening = useCallback(() => {
     detectorRef.current.stop()
     micRef.current.stop()
+    midiRef.current = null
     setState({ isListening: false, detectedNote: null, error: null })
   }, [])
 
-  return { ...state, startListening, stopListening }
+  return { ...state, midiRef, startListening, stopListening }
 }

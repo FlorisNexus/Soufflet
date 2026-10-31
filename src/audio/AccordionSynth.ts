@@ -30,7 +30,7 @@ export class AccordionSynth {
    * Plays a synthesized accordion note at `midi` for `durationS` seconds.
    * If the same MIDI note is already playing, the previous instance is stopped first.
    */
-  playNote(midi: number, durationS: number): void {
+  playNote(midi: number, durationS: number, peakGain: number = PEAK_GAIN): void {
     try {
       const ctx  = this.ensureContext()
       this.stopNote(midi)
@@ -55,8 +55,8 @@ export class AccordionSynth {
 
       const gain = ctx.createGain()
       gain.gain.setValueAtTime(0, now)
-      gain.gain.linearRampToValueAtTime(PEAK_GAIN, now + ATTACK_S)
-      gain.gain.setValueAtTime(PEAK_GAIN, now + dur - RELEASE_S)
+      gain.gain.linearRampToValueAtTime(peakGain, now + ATTACK_S)
+      gain.gain.setValueAtTime(peakGain, now + dur - RELEASE_S)
       gain.gain.linearRampToValueAtTime(0, now + dur)
 
       osc1.connect(filter)

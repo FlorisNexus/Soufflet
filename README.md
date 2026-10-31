@@ -16,8 +16,27 @@ Play whatever you want. The app gives you, in real time:
 - A **5-row keyboard visualisation** with **every** physical button that produces the played note highlighted. Principal candidates are filled with the note's color and pulse; mechanical duplicates (rows 4-5) are outlined only — so you learn that a Do, for instance, is reachable from two different positions on your accordion.
 - A **WebAudio reference tone** button (▶ Référence) playing the equal-temperament target so you can compare by ear what you just played.
 
-### 🎵 Player mode — the song-learning mode (carried over from the MVP)
-Pick a song from the library and play it Synthesia-style: colored rectangles fall toward your keyboard, you press the button when each rectangle arrives, the mic confirms correct/wrong in real time. Slow the tempo down to 50%, speed up to 120%, track your accuracy across sessions. Built-in starters: *Au Clair de la Lune*, *Frère Jacques*, *La Marseillaise*, …
+### 🧭 Learning path (Home)
+Thirteen steps in teaching order: short exercises (Do Ré Mi, five notes, C major scale, arpeggios, one whole row, chromatic scale, a musette phrase) interleaved with the easy songs. A step is mastered at 4 stars; the next one to work on is highlighted, nothing is locked.
+
+### ✋ Fingering
+For every note the app suggests **which button** (principal row or its mechanical duplicate) and **which finger** (2 index … 5 little finger), keeping the hand as still as possible. The finger is shown on the keyboard badge (orange = now, grey = next) and on the falling note (« Do ② »). Switch « Doigtés / Ordre » to see the note order instead.
+
+### 🫲 Left hand (basses and chords)
+Songs can carry a chord chart; the app turns it into the accompaniment (bass on 1 and 3, chord on 2 and 4 — or bass, chord, chord for a waltz). The bass side is drawn like the instrument — Do in the middle with its marker, Fa just above, Sol just below, the six rows from the bellows outward — with the next button and its finger (3 bass, 2 chord). **Listen** plays both hands; **Play** offers « Main droite / Main gauche / Les deux »: in *Main gauche* the app recognises basses and chords through the microphone (bass by register, chord by matching the notes heard against major / minor / 7th / diminished shapes). The learning path has left-hand-only exercises before the Ode à la joie with both hands.
+
+### 🎯 Notes à travailler
+Every pass records which notes you miss or play after a wrong note. The end screen lists the 3 notes of the song you get wrong most often, with a one-click targeted exercise built from them.
+
+### 🎵 Player mode — the song-learning mode
+Pick a song from the library and play it Synthesia-style: colored rectangles fall toward the play line in **3 lanes, one per principal row** (same order as the keyboard beside them), and the **next 3 notes are numbered 1-2-3 on the keyboard** so you see the hand path before the notes arrive. The mic checks every note with a human tolerance (from 0.25 s early until the note ends).
+- **✋ Attends-moi** (default): the song waits on each note until you play it. Score = notes right the first time; wrong notes are named ("Joué Ré 4 · Attendu Do 4").
+- **⏱ Tempo**: the song runs at its own pace; score = notes played on time. This is where stars are earned.
+- **⟲ Passage**: press A at the start of a tricky passage and B at its end — it loops (with a 2-beat run-up) and shows your result after every lap.
+- **Auto tempo**: ≥ 90 % on a lap → +5 %, < 60 % → −5 % (30 %–100 %). The tempo is remembered per song, so tomorrow starts where today ended.
+- **Space bar** starts / stops — both hands stay on the instrument.
+
+Built-in starters: *Au Clair de la Lune*, *Frère Jacques*, *La Marseillaise*, …
 
 ### 💾 Progress tracking
 0–5 stars per song stored locally via `localStorage`. No account, no backend, no tracking.
@@ -34,7 +53,7 @@ Italian Continental C-system: **5 rows, 17/18/17/18/17 buttons, +3 semitones (mi
 - **Audio in:** Web Audio API + [Pitchy](https://github.com/ianprime0509/pitchy) (YIN monophonic pitch detection, ~50 KB, ~30 ms latency)
 - **Audio out (reference tone):** WebAudio `OscillatorNode` (sine, 10 ms attack / 50 ms release)
 - **Rendering:** SVG (Keyboard) + HTML5 Canvas (Falling Notes, Piano Roll)
-- **Testing:** [Vitest](https://vitest.dev/) + [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) (98 tests across 14 files)
+- **Testing:** [Vitest](https://vitest.dev/) + [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) (213 tests across 28 files)
 - **CI/CD:** GitHub Actions
 
 ## 🚀 Getting Started
@@ -66,6 +85,14 @@ Vite detects `localhost.pem` / `localhost-key.pem` in the project root and serve
 ```bash
 npm run dev
 ```
+
+On the same computer you can skip the certificate: `http://localhost` is already a secure context, so the microphone works over plain HTTP:
+
+```bash
+npm run dev -- --mode http
+```
+
+HTTPS (mkcert) is only needed to open the app from another device on the network (tablet on the music stand).
 
 Open [https://localhost:5173](https://localhost:5173). On first launch you'll be redirected to the calibration screen — play your reference button (rangée 2 position 6 on a Sabatini-style accordion → should be a Do), confirm, and you're in.
 
@@ -105,15 +132,27 @@ src/
 │   ├── useFreePlaySession.ts       Wires the reducer to mic + RAF
 │   ├── freePlayReducer.ts          Pure state machine (open/close/continue notes)
 │   ├── useCalibration.ts           localStorage shape + system inference
-│   └── usePlayerState.ts           BPM clock for song playback
+│   ├── usePlayerState.ts           BPM clock: wait-mode gate, loop end, finish callbacks
+│   ├── usePracticeSession.ts       Player orchestration: mic + clock + judge + loop + tempo
+│   ├── useSongJudge.ts             Runs the note judge every 30 ms, drives the wait gate
+│   └── useNoteCrossings.ts         Fires each note once as it reaches the line (Listen)
+├── practice/
+│   ├── noteJudge.ts                Pure scoring engine (timing windows, wait mode, wrong notes)
+│   ├── fingering.ts                Suggested button + finger per note (dynamic programming)
+│   ├── weakNotes.ts                Per-note outcomes and weakest notes
+│   ├── drill.ts                    Targeted exercise from weak notes
+│   ├── loop.ts                     A-B loop snapping
+│   └── tempoRamp.ts                Tempo bounds + automatic progression
 ├── pages/
 │   ├── Home.tsx                    Song picker + Mode libre entry + Recalibrer button
-│   ├── Player.tsx                  Player mode (song playback)
+│   ├── Player.tsx                  Player mode (layout; logic in hooks/usePracticeSession.ts)
 │   ├── FreePlay.tsx                Free Play mode (the new mode)
 │   └── Calibration.tsx             First-launch C/B-system detection
 ├── songs/
 │   ├── schema.ts                   TypeScript types
 │   ├── library/*.json              Built-in songs
+│   ├── exercises/*.json            Learning-path exercises (with a coaching tip)
+│   ├── path.ts                     Learning path order + mastered / recommended status
 │   └── songLoader.ts               JSON import + validation
 └── store/
     └── progressStore.ts            localStorage for play counts / star ratings

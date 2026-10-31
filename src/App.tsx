@@ -11,6 +11,7 @@ import FreePlay from './pages/FreePlay'
 import Calibration from './pages/Calibration'
 import { useCalibration } from './hooks/useCalibration'
 import type { Song } from './songs/schema'
+import type { Hands } from './practice/hands'
 
 type View = 'home' | 'player' | 'listen' | 'free'
 
@@ -18,6 +19,15 @@ export default function App() {
   const { status, calibration, saveCalibration, clearCalibration } = useCalibration()
   const [view, setView] = useState<View>('home')
   const [activeSong, setActiveSong] = useState<Song | null>(null)
+  // Bumped on every song opened: the Player is remounted even when ids repeat (drills).
+  const [playKey, setPlayKey] = useState(0)
+  const [playHands, setPlayHands] = useState<Hands | undefined>(undefined)
+  const openPlayer = (song: Song, hands?: Hands) => {
+    setActiveSong(song)
+    setPlayHands(hands)
+    setPlayKey(k => k + 1)
+    setView('player')
+  }
 
   // Calibration gate. Status is computed synchronously from localStorage on
   // first render so there is no loading flicker.
@@ -28,9 +38,12 @@ export default function App() {
   if (view === 'player' && activeSong) {
     return (
       <Player
+        key={playKey}
         song={activeSong}
         system={calibration.system}
         onBack={() => { setActiveSong(null); setView('home') }}
+        onPlaySong={song => openPlayer(song)}
+        initialHands={playHands}
       />
     )
   }
@@ -57,7 +70,7 @@ export default function App() {
 
   return (
     <Home
-      onPlay={song => { setActiveSong(song); setView('player') }}
+      onPlay={openPlayer}
       onListen={song => { setActiveSong(song); setView('listen') }}
       onFreePlay={() => setView('free')}
       onRecalibrate={clearCalibration}

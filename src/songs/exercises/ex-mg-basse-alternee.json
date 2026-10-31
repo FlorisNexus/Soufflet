@@ -1,0 +1,15 @@
+{
+  "id": "ex-mg-basse-alternee",
+  "title": "Main gauche : basse alternée",
+  "bpm": 76,
+  "tip": "La deuxième basse est la quinte, le bouton juste en dessous (Do → Sol, Sol → Ré) : le majeur glisse d'un bouton et revient.",
+  "leftPattern": "polka-alternee",
+  "notes": [],
+  "chords": [
+    { "startBeat": 0, "durationBeats": 8, "root": 0, "quality": "maj" },
+    { "startBeat": 8, "durationBeats": 8, "root": 7, "quality": "7" },
+    { "startBeat": 16, "durationBeats": 8, "root": 0, "quality": "maj" },
+    { "startBeat": 24, "durationBeats": 4, "root": 7, "quality": "7" },
+    { "startBeat": 28, "durationBeats": 4, "root": 0, "quality": "maj" }
+  ]
+}

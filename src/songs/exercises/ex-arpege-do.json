@@ -1,0 +1,22 @@
+{
+  "id": "ex-arpege-do",
+  "title": "Arpège de Do",
+  "bpm": 70,
+  "tip": "Do Mi Sol Do : les notes de l'accord de Do, celui que ta main gauche jouera dessous.",
+  "notes": [
+    { "midiNote": 60, "startBeat": 0, "durationBeats": 1 },
+    { "midiNote": 64, "startBeat": 1, "durationBeats": 1 },
+    { "midiNote": 67, "startBeat": 2, "durationBeats": 1 },
+    { "midiNote": 72, "startBeat": 3, "durationBeats": 1 },
+    { "midiNote": 67, "startBeat": 4, "durationBeats": 1 },
+    { "midiNote": 64, "startBeat": 5, "durationBeats": 1 },
+    { "midiNote": 60, "startBeat": 6, "durationBeats": 2 },
+    { "midiNote": 60, "startBeat": 9, "durationBeats": 1 },
+    { "midiNote": 64, "startBeat": 10, "durationBeats": 1 },
+    { "midiNote": 67, "startBeat": 11, "durationBeats": 1 },
+    { "midiNote": 72, "startBeat": 12, "durationBeats": 1 },
+    { "midiNote": 67, "startBeat": 13, "durationBeats": 1 },
+    { "midiNote": 64, "startBeat": 14, "durationBeats": 1 },
+    { "midiNote": 60, "startBeat": 15, "durationBeats": 2 }
+  ]
+}

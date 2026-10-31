@@ -1,0 +1,11 @@
+{
+  "id": "ex-mg-do",
+  "title": "Main gauche : Do",
+  "bpm": 70,
+  "tip": "Trouve la basse Do : le bouton marqué d'un repère (creux ou strass). Majeur (3) sur la basse, index (2) sur l'accord juste à côté, une rangée plus loin du soufflet. Basse, accord, basse, accord.",
+  "leftPattern": "polka",
+  "notes": [],
+  "chords": [
+    { "startBeat": 0, "durationBeats": 32, "root": 0, "quality": "maj" }
+  ]
+}

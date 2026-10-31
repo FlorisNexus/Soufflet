@@ -18,4 +18,10 @@ describe('FeedbackOverlay', () => {
     expect(screen.getByText(/✗/)).toBeInTheDocument()
     expect(screen.getByText(/Do/)).toBeInTheDocument()
   })
+  it('shows the wrong note heard next to the expected one', () => {
+    render(<FeedbackOverlay result="wrong" expectedName="Do 4" playedName="Ré 4" />)
+    expect(screen.getByText('Joué')).toBeInTheDocument()
+    expect(screen.getByText('Ré 4')).toBeInTheDocument()
+    expect(screen.getByText('Do 4')).toBeInTheDocument()
+  })
 })

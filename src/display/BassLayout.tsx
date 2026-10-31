@@ -1,221 +1,141 @@
 /**
  * @file BassLayout.tsx
- * @description Visual grid for the Stradella 120-button bass system.
+ * @description The left-hand Stradella grid, drawn in the instrument's own order so it
+ * can be read without thinking: one line per bass column, Do in the middle (Fa just
+ * above, Sol just below), and across each line the six buttons from the bellows outward
+ * — counter-bass, bass, major, minor, 7th, diminished.
  *
- * Layout: 12 rows (one per pitch class, circle-of-5ths order) × 6 columns
- * (button types: counter-bass, bass, major, minor, dom7, dim).
- *
- * When a bass pitch class is detected, the entire corresponding row glows
- * in the accent colour so the player immediately sees which accordion column
- * they are pressing — and all six button types available for that root.
+ * WHY physical order: the hand learns "Sol7 is one button down and two rows out from
+ * Do", not a list of names. The next buttons to play carry a badge (finger or order),
+ * the button heard is lit, and columns the song doesn't use are dimmed.
  */
 
 import {
-  COL_PITCH_CLASSES,
-  getButtonLabel,
-  colForPitchClass,
+  PHYSICAL_PITCH_CLASSES,
+  chordName,
+  counterBassPc,
   pcToName,
+  type LeftKind,
 } from '../constants/stradella'
+import { decodeLeft } from '../songs/leftHand'
+
+/** A button to play soon (index 0 = now). */
+export type LeftCue = { kind: LeftKind; column: number; finger?: number }
 
 type Props = {
-  /** Detected bass pitch class (0–11), or null when no bass detected. */
-  activePitchClass: number | null
+  /** Free Play: pitch class heard in the bass — its whole line glows. */
+  activePitchClass?: number | null
+  /** Left-hand practice: code reported by the left-hand detector (bass pc or chord code). */
+  activeCode?: number | null
+  /** Next buttons to play, in order. */
+  cues?: readonly LeftCue[]
+  /** Badges show the finger (2, 3, 4) instead of the order. */
+  showFingering?: boolean
+  /** Columns used by the song; others are dimmed. */
+  focusColumns?: readonly number[]
 }
 
-const CELL_W = 34
-const CELL_H = 27
-const GAP = 2
-const HEADER_H = 16
-const ROW_LABEL_W = 28
-// Columns 0-1 = bass rows (BC, B), columns 2-5 = chord rows
-const BASS_COLS = 2
-const SECTION_GAP = 6  // extra space between bass and chord sections
+const KINDS: readonly LeftKind[] = ['counter', 'bass', 'maj', 'min', '7', 'dim']
+const HEADERS = ['C-B', 'Basse', 'Maj', 'min', '7', 'dim']
+const KIND_BG: Record<LeftKind, string> = {
+  counter: 'rgba(255,255,255,0.08)',
+  bass: 'rgba(255,255,255,0.14)',
+  maj: 'rgba(245,158,11,0.14)',
+  min: 'rgba(99,102,241,0.14)',
+  '7': 'rgba(239,68,68,0.12)',
+  dim: 'rgba(168,85,247,0.12)',
+}
+const KIND_ACTIVE: Record<LeftKind, string> = {
+  counter: 'rgba(255,255,255,0.45)',
+  bass: 'rgba(255,255,255,0.6)',
+  maj: 'rgba(245,158,11,0.75)',
+  min: 'rgba(99,102,241,0.75)',
+  '7': 'rgba(239,68,68,0.7)',
+  dim: 'rgba(168,85,247,0.7)',
+}
+const BADGE_FILL = ['#F59E0B', '#E5E7EB', '#6B7280']
 
-// Inactive cell backgrounds
-const ROW_BG = [
-  'rgba(255,255,255,0.09)',  // BC
-  'rgba(255,255,255,0.13)',  // B
-  'rgba(245,158,11,0.13)',   // Maj
-  'rgba(99,102,241,0.13)',   // min
-  'rgba(239,68,68,0.10)',    // 7
-  'rgba(168,85,247,0.10)',   // dim
-]
-// Active cell backgrounds (when the pitch class row is detected)
-const ACTIVE_BG = [
-  'rgba(255,255,255,0.30)',
-  'rgba(255,255,255,0.45)',
-  'rgba(245,158,11,0.60)',
-  'rgba(99,102,241,0.60)',
-  'rgba(239,68,68,0.50)',
-  'rgba(168,85,247,0.50)',
-]
-// Active cell border colors
-const ACTIVE_BORDER = [
-  'rgba(255,255,255,0.4)',
-  'rgba(255,255,255,0.5)',
-  'rgba(245,158,11,0.6)',
-  'rgba(99,102,241,0.6)',
-  'rgba(239,68,68,0.5)',
-  'rgba(168,85,247,0.5)',
-]
+function cellLabel(kind: LeftKind, pc: number): string {
+  if (kind === 'counter') return pcToName(counterBassPc(pc))
+  if (kind === 'bass') return pcToName(pc)
+  return chordName(pc, kind)
+}
 
-const SECTION_LABELS = ['← Basses', 'Accords →']
-const SECTION_COLORS = ['rgba(255,255,255,0.18)', 'rgba(245,158,11,0.25)']
+/** Which cell the detector says is sounding. */
+function activeCell(code: number | null | undefined): string | null {
+  if (code == null) return null
+  const d = decodeLeft(code)
+  return d.kind === 'bass' ? `bass-${d.pc}` : `${d.quality}-${d.root}`
+}
 
-const COLS = 6
-const totalW = ROW_LABEL_W + GAP + BASS_COLS * (CELL_W + GAP) + SECTION_GAP + (COLS - BASS_COLS) * (CELL_W + GAP)
-
-export default function BassLayout({ activePitchClass }: Props) {
-  const activeRow = activePitchClass !== null ? colForPitchClass(activePitchClass) : -1
+export default function BassLayout({ activePitchClass = null, activeCode = null, cues = [], showFingering = true, focusColumns }: Props) {
+  const heard = activeCell(activeCode)
+  const badges = new Map<string, { order: number; label: number }>()
+  cues.forEach((c, order) => {
+    const key = `${c.kind}-${c.column}`
+    if (!badges.has(key)) badges.set(key, { order, label: showFingering && c.finger ? c.finger : order + 1 })
+  })
+  const target = cues[0] ? `${cues[0].kind}-${cues[0].column}` : null
+  const focus = focusColumns ? new Set(focusColumns) : null
 
   return (
-    <div className="flex flex-col items-center select-none">
-      <span
-        className="text-[9px] font-black uppercase tracking-widest mb-2 shrink-0"
-        style={{ color: '#374151', letterSpacing: '0.2em' }}
-      >
-        Main Gauche
-      </span>
-
-      <div style={{ width: totalW }}>
-
-        {/* Section labels */}
-        <div style={{ display: 'flex', marginLeft: ROW_LABEL_W + GAP, marginBottom: 2 }}>
-          <div style={{ width: BASS_COLS * (CELL_W + GAP), paddingRight: GAP }}>
-            <div style={{
-              fontSize: 7, fontWeight: 900, textAlign: 'center', textTransform: 'uppercase',
-              letterSpacing: '0.08em', color: SECTION_COLORS[0],
-              fontFamily: "'Barlow Condensed', sans-serif",
-            }}>
-              {SECTION_LABELS[0]}
-            </div>
-          </div>
-          <div style={{ width: SECTION_GAP }} />
-          <div style={{ flex: 1 }}>
-            <div style={{
-              fontSize: 7, fontWeight: 900, textAlign: 'center', textTransform: 'uppercase',
-              letterSpacing: '0.08em', color: SECTION_COLORS[1],
-              fontFamily: "'Barlow Condensed', sans-serif",
-            }}>
-              {SECTION_LABELS[1]}
-            </div>
-          </div>
-        </div>
-
-        {/* Column headers */}
-        <div style={{ display: 'flex', marginLeft: ROW_LABEL_W + GAP, marginBottom: GAP }}>
-          {Array.from({ length: COLS }, (_, col) => (
-            <div
-              key={col}
-              style={{
-                width: CELL_W,
-                height: HEADER_H,
-                marginRight: col === BASS_COLS - 1 ? SECTION_GAP + GAP : GAP,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 8, fontWeight: 900,
-                fontFamily: "'Barlow Condensed', sans-serif",
-                color: col < BASS_COLS ? 'rgba(255,255,255,0.35)' : 'rgba(245,158,11,0.45)',
-                letterSpacing: '0.05em', textTransform: 'uppercase',
-              }}
-            >
-              {col === 0 ? 'BC' : col === 1 ? 'B' : col === 2 ? 'Maj' : col === 3 ? 'min' : col === 4 ? '7' : '°'}
-            </div>
-          ))}
-        </div>
-
-        {/* Rows */}
-        {COL_PITCH_CLASSES.map((pc, rowIdx) => {
-          const isActive = rowIdx === activeRow
-          return (
-            <div
-              key={pc}
-              style={{
-                display: 'flex', alignItems: 'center',
-                marginBottom: GAP,
-                borderRadius: 4,
-                background: isActive ? 'rgba(245,158,11,0.05)' : 'transparent',
-                transition: 'background 0.12s',
-              }}
-            >
-              {/* Note name label */}
-              <div style={{
-                width: ROW_LABEL_W, height: CELL_H, flexShrink: 0,
-                display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
-                paddingRight: 4, marginRight: GAP,
-                fontSize: 10, fontWeight: 900,
-                fontFamily: "'Barlow Condensed', sans-serif",
-                color: isActive ? '#f59e0b' : '#5b6470',
-                transition: 'color 0.12s',
-              }}>
-                {pcToName(pc)}
-              </div>
-
-              {/* Bass cells (BC, B) */}
-              {[0, 1].map(col => (
-                <div
-                  key={col}
-                  style={{
-                    width: CELL_W, height: CELL_H,
-                    marginRight: col === 1 ? SECTION_GAP + GAP : GAP,
-                    borderRadius: 4, flexShrink: 0,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 8, fontWeight: 800,
-                    fontFamily: "'Barlow Condensed', sans-serif",
-                    background: isActive ? ACTIVE_BG[col] : ROW_BG[col],
-                    color: isActive ? '#fff' : '#555e6b',
-                    border: `1px solid ${isActive ? ACTIVE_BORDER[col] : 'rgba(255,255,255,0.06)'}`,
-                    transition: 'background 0.12s, color 0.12s, border-color 0.12s',
-                  }}
-                >
-                  {getButtonLabel(col, pc)}
-                </div>
-              ))}
-
-              {/* Visual separator */}
-              <div style={{
-                width: 1, height: CELL_H - 4, marginRight: GAP, flexShrink: 0,
-                background: 'rgba(255,255,255,0.06)',
-              }} />
-
-              {/* Chord cells (Maj, min, 7, °) */}
-              {[2, 3, 4, 5].map(col => (
-                <div
-                  key={col}
-                  style={{
-                    width: CELL_W, height: CELL_H,
-                    marginRight: GAP, borderRadius: 4, flexShrink: 0,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 8, fontWeight: 700,
-                    fontFamily: "'Barlow Condensed', sans-serif",
-                    background: isActive ? ACTIVE_BG[col] : ROW_BG[col],
-                    color: isActive ? '#fff' : '#3d4450',
-                    border: `1px solid ${isActive ? ACTIVE_BORDER[col] : 'rgba(255,255,255,0.04)'}`,
-                    transition: 'background 0.12s, color 0.12s, border-color 0.12s',
-                  }}
-                >
-                  {getButtonLabel(col, pc)}
-                </div>
-              ))}
-            </div>
-          )
-        })}
+    <div className="flex flex-col items-center select-none" aria-label="Clavier main gauche (basses)">
+      <div className="text-[9px] font-black uppercase tracking-widest mb-1 text-gray-600">Main gauche</div>
+      <div className="flex text-[8px] font-black uppercase text-gray-500 mb-1" style={{ paddingLeft: 40 }}>
+        {HEADERS.map((h, i) => (
+          <div key={h} className="text-center" style={{ width: 36, marginLeft: i === 2 ? 6 : 0 }}>{h}</div>
+        ))}
       </div>
 
-      {/* Detected note pill */}
-      <div className="mt-3 text-center" style={{ minHeight: '1.5rem' }}>
-        {activePitchClass !== null ? (
-          <span style={{
-            fontFamily: "'Barlow Condensed', sans-serif",
-            fontSize: '1.1rem', fontWeight: 900,
-            color: '#f59e0b',
-            textShadow: '0 0 20px rgba(245,158,11,0.5)',
-          }}>
-            {pcToName(activePitchClass)}
-          </span>
-        ) : (
-          <span style={{ color: '#2d333a', fontSize: '0.8rem' }}>—</span>
-        )}
-      </div>
+      {PHYSICAL_PITCH_CLASSES.map(pc => {
+        const lineActive = activePitchClass === pc
+        const dimmed = focus !== null && !focus.has(pc)
+        return (
+          <div key={pc} className="flex items-center mb-0.5" style={{ opacity: dimmed ? 0.35 : 1 }}>
+            <div
+              className="text-right pr-1 text-[11px] font-black"
+              style={{ width: 40, color: lineActive ? '#f59e0b' : pc === 0 ? '#e5e7eb' : '#6b7280' }}
+              title={pc === 0 ? 'Do : le bouton de basse avec un repère (creux ou strass)' : undefined}
+            >
+              {pcToName(pc)}{pc === 0 && <span className="text-amber-400"> ●</span>}
+            </div>
+            {KINDS.map((kind, i) => {
+              const key = `${kind}-${pc}`
+              const isHeard = heard === key
+              const badge = badges.get(key)
+              const isTarget = target === key
+              return (
+                <div
+                  key={kind}
+                  data-testid={`stradella-${key}`}
+                  data-state={isHeard ? 'active' : isTarget ? 'target' : badge ? 'cue' : 'idle'}
+                  className="relative flex items-center justify-center rounded text-[9px] font-bold"
+                  style={{
+                    width: 34, height: 25, marginRight: 2, marginLeft: i === 2 ? 6 : 0,
+                    background: isHeard || lineActive ? KIND_ACTIVE[kind] : KIND_BG[kind],
+                    color: isHeard ? '#000' : lineActive ? '#fff' : '#9ca3af',
+                    border: `${isTarget ? 2 : 1}px solid ${isTarget ? '#F59E0B' : 'rgba(255,255,255,0.06)'}`,
+                    transition: 'background 0.12s',
+                  }}
+                >
+                  {cellLabel(kind, pc)}
+                  {badge && (
+                    <span
+                      data-testid={`left-badge-${badge.order + 1}`}
+                      data-label={badge.label}
+                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-black text-black"
+                      style={{ background: BADGE_FILL[badge.order] ?? BADGE_FILL[2], border: '1.5px solid #0b0b14' }}
+                    >
+                      {badge.label}
+                    </span>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )
+      })}
+      <div className="mt-1 text-[9px] text-gray-600">← côté soufflet · rangées vers l'extérieur →</div>
     </div>
   )
 }

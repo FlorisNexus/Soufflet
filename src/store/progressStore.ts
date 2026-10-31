@@ -14,6 +14,8 @@ type SongProgress = {
   plays: number
   /** Highest star rating achieved (0-5) */
   bestStars: number
+  /** Last practice tempo multiplier, so tomorrow starts where today ended (optional: v1 data has none) */
+  tempo?: number
 }
 
 /**
@@ -83,9 +85,30 @@ export const progressStore = {
   recordPlay(songId: string, stars: number): void {
     const existing = this._cache[songId] ?? { plays: 0, bestStars: 0 }
     this._cache[songId] = {
+      ...existing,
       plays: existing.plays + 1,
       bestStars: Math.max(existing.bestStars, stars),
     }
+    save(this._cache)
+  },
+
+  /**
+   * Gets the practice tempo remembered for a song.
+   * @param songId - The unique song ID.
+   * @returns Tempo multiplier, or null if never practised.
+   */
+  getTempo(songId: string): number | null {
+    return this._cache[songId]?.tempo ?? null
+  },
+
+  /**
+   * Remembers the practice tempo for a song.
+   * @param songId - The unique song ID.
+   * @param tempo - Tempo multiplier (1 = the song's own BPM).
+   */
+  setTempo(songId: string, tempo: number): void {
+    const existing = this._cache[songId] ?? { plays: 0, bestStars: 0 }
+    this._cache[songId] = { ...existing, tempo }
     save(this._cache)
   },
 }

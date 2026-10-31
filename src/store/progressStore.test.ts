@@ -29,3 +29,24 @@ describe('progressStore', () => {
     expect(progressStore.getPlays('persist-test')).toBe(1)
   })
 })
+
+describe('progressStore — tempo', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    progressStore.reset()
+  })
+
+  it('has no tempo for a song never practised', () => {
+    expect(progressStore.getTempo('new-song')).toBeNull()
+  })
+
+  it('remembers the tempo across reloads without touching plays or stars', () => {
+    progressStore.recordPlay('song', 4)
+    progressStore.setTempo('song', 0.65)
+    progressStore.recordPlay('song', 2)
+    progressStore.reset()
+    expect(progressStore.getTempo('song')).toBe(0.65)
+    expect(progressStore.getPlays('song')).toBe(2)
+    expect(progressStore.getBestStars('song')).toBe(4)
+  })
+})

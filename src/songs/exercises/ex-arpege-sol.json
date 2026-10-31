@@ -1,0 +1,22 @@
+{
+  "id": "ex-arpege-sol",
+  "title": "Arpège de Sol",
+  "bpm": 76,
+  "tip": "Sol Si Ré : l'accord de Sol, le partenaire de Do dans presque toutes les valses.",
+  "notes": [
+    { "midiNote": 55, "startBeat": 0, "durationBeats": 1 },
+    { "midiNote": 59, "startBeat": 1, "durationBeats": 1 },
+    { "midiNote": 62, "startBeat": 2, "durationBeats": 1 },
+    { "midiNote": 67, "startBeat": 3, "durationBeats": 1 },
+    { "midiNote": 62, "startBeat": 4, "durationBeats": 1 },
+    { "midiNote": 59, "startBeat": 5, "durationBeats": 1 },
+    { "midiNote": 55, "startBeat": 6, "durationBeats": 2 },
+    { "midiNote": 55, "startBeat": 9, "durationBeats": 1 },
+    { "midiNote": 59, "startBeat": 10, "durationBeats": 1 },
+    { "midiNote": 62, "startBeat": 11, "durationBeats": 1 },
+    { "midiNote": 67, "startBeat": 12, "durationBeats": 1 },
+    { "midiNote": 62, "startBeat": 13, "durationBeats": 1 },
+    { "midiNote": 59, "startBeat": 14, "durationBeats": 1 },
+    { "midiNote": 55, "startBeat": 15, "durationBeats": 2 }
+  ]
+}

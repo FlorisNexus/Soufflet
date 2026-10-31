@@ -1,56 +1,81 @@
 /**
  * @file FallingNotes.tsx
- * @description Canvas-based animation of colored rectangles falling toward the play line.
- * Canvas fills its flex-1 container so notes reach the full screen height.
+ * @description Canvas animation of notes falling toward the play line — display only.
+ *
+ * WHY 3 lanes: each lane is one principal row of the accordion, in the same left-to-right
+ * order as the vertical keyboard beside it (rangée 3, 2, 1). The lane tells the eye which
+ * column of the keyboard to look at; the numbered badges on the keyboard give the button.
+ * WHY no callbacks: the renderer used to emit "note at line" events every frame, which
+ * scored each note several times. Timing now lives in noteJudge / noteCrossings.
  */
 
 import { useRef, useEffect } from 'react'
-import type { Song, SongNote } from '../songs/schema'
+import type { Song } from '../songs/schema'
 import { midiToColor, midiToFrenchName } from '../constants/notes'
-import type { AccordionSystem } from '../constants/layouts'
-import { getLayout } from '../constants/layouts'
+import { getLayout, PRINCIPAL_ROW_COUNT, type AccordionSystem } from '../constants/layouts'
+import type { Verdict } from '../practice/noteJudge'
+import type { LeftEvent } from '../songs/leftHand'
+import { drawLeftLane } from './leftLane'
 
 type Props = {
   song: Song
   currentBeat: number
   system: AccordionSystem
-  showNoteNames: boolean
-  onNoteAtLine: (note: SongNote) => void
+  /** Per-note outcome (same order as song.notes); omitted in Listen mode. */
+  verdicts?: readonly Verdict[]
+  /** Index of the note the player is being waited on (wait mode), else -1. */
+  waitingIndex?: number
+  /** Suggested finger per note (same order as song.notes), shown on the label. */
+  fingers?: readonly (number | null)[]
+  /** Left-hand accompaniment: drawn in its own lane on the left when given. */
+  left?: {
+    events: readonly LeftEvent[]
+    verdicts?: readonly Verdict[]
+    showFingers?: boolean
+    waitingIndex?: number
+  }
+  /** Draw the right-hand notes faintly (left-hand practice). */
+  rightDimmed?: boolean
 }
 
-// Play line at 55% from top → 45% of screen height for notes to scroll after the line.
+/** Width share of the left-hand lane when there is one. */
+const LEFT_LANE_SHARE = 0.24
+
+// Play line at 55% from top → 45% of the height shows notes that have passed.
 const PLAY_LINE_RATIO = 0.55
 const BEATS_VISIBLE = 5
-const NOTE_WIDTH = 40
 const NOTE_CORNER_RADIUS = 10
+const LANE_LABELS = ['Rangée 3', 'Rangée 2', 'Rangée 1']
+const CIRCLED = ['', '①', '②', '③', '④', '⑤']
 
-const H_GAP = 48
-const ROW_OFFSET = 22
-const PADDING = 28
-const ROWS_RENDERED = 5
-
-function colToX(col: number, row: number): number {
-  return PADDING + col * H_GAP + (ROWS_RENDERED - 1 - row) * ROW_OFFSET
+/** Lane index (0 = left) for a principal row: row 2 left, row 0 right, like the keyboard. */
+function laneForRow(row: number): number {
+  return PRINCIPAL_ROW_COUNT - 1 - row
 }
 
-export default function FallingNotes({ song, currentBeat, system, showNoteNames, onNoteAtLine }: Props) {
-  const canvasRef  = useRef<HTMLCanvasElement>(null)
-  const layout     = getLayout(system)
+export default function FallingNotes({ song, currentBeat, system, verdicts, waitingIndex = -1, fingers, left, rightDimmed = false }: Props) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const layout = getLayout(system)
 
   // Mutable refs — updated every render without restarting the RAF loop.
-  const beatRef        = useRef(currentBeat)
-  const songRef        = useRef(song)
-  const layoutRef      = useRef(layout)
-  const showNamesRef   = useRef(showNoteNames)
-  const onNoteAtLineRef = useRef(onNoteAtLine)
+  const beatRef = useRef(currentBeat)
+  const songRef = useRef(song)
+  const layoutRef = useRef(layout)
+  const verdictsRef = useRef(verdicts)
+  const waitingRef = useRef(waitingIndex)
+  const fingersRef = useRef(fingers)
+  const leftRef = useRef(left)
+  const dimRef = useRef(rightDimmed)
 
-  useEffect(() => { beatRef.current = currentBeat },      [currentBeat])
-  useEffect(() => { songRef.current = song },             [song])
-  useEffect(() => { layoutRef.current = layout },         [layout])
-  useEffect(() => { showNamesRef.current = showNoteNames },[showNoteNames])
-  useEffect(() => { onNoteAtLineRef.current = onNoteAtLine },[onNoteAtLine])
+  useEffect(() => { beatRef.current = currentBeat }, [currentBeat])
+  useEffect(() => { songRef.current = song }, [song])
+  useEffect(() => { layoutRef.current = layout }, [layout])
+  useEffect(() => { verdictsRef.current = verdicts }, [verdicts])
+  useEffect(() => { waitingRef.current = waitingIndex }, [waitingIndex])
+  useEffect(() => { fingersRef.current = fingers }, [fingers])
+  useEffect(() => { leftRef.current = left }, [left])
+  useEffect(() => { dimRef.current = rightDimmed }, [rightDimmed])
 
-  // Single RAF loop — starts once, uses refs so it never needs to restart.
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -63,12 +88,12 @@ export default function FallingNotes({ song, currentBeat, system, showNoteNames,
     function resize() {
       if (!canvas) return
       const r = canvas.getBoundingClientRect()
-      canvas.width  = Math.max(1, Math.floor(r.width * dpr))
+      canvas.width = Math.max(1, Math.floor(r.width * dpr))
       canvas.height = Math.max(1, Math.floor(r.height * dpr))
       ctx?.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
 
-    function draw() {
+    function draw(time: number) {
       if (cancelled || !canvas || !ctx) return
       if (document.hidden) { requestAnimationFrame(draw); return }
 
@@ -76,24 +101,25 @@ export default function FallingNotes({ song, currentBeat, system, showNoteNames,
       const W = r.width
       const H = r.height
       const playLineY = Math.round(H * PLAY_LINE_RATIO)
+      const leftPart = leftRef.current
+      const hasLeft = !!leftPart && leftPart.events.length > 0
+      const x0 = hasLeft ? W * LEFT_LANE_SHARE : 0
+      const laneW = (W - x0) / PRINCIPAL_ROW_COUNT
+      const noteW = Math.min(150, laneW * 0.62)
 
       ctx.clearRect(0, 0, W, H)
 
-      const bg = ctx.createLinearGradient(0, 0, 0, H)
-      bg.addColorStop(0, 'rgba(255,255,255,0.02)')
-      bg.addColorStop(1, 'rgba(0,0,0,0.0)')
-      ctx.fillStyle = bg
-      ctx.fillRect(0, 0, W, H)
-
-      // Grid lines
-      ctx.strokeStyle = 'rgba(255,255,255,0.03)'
+      // Lanes: faint separators + labels at the bottom.
+      ctx.strokeStyle = 'rgba(255,255,255,0.05)'
       ctx.lineWidth = 1
-      for (let row = 0; row < 3; row++) {
-        for (let col = 0; col < 21; col++) {
-          const x = colToX(col, row)
-          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke()
-        }
+      for (let lane = hasLeft ? 0 : 1; lane < PRINCIPAL_ROW_COUNT; lane++) {
+        ctx.beginPath(); ctx.moveTo(x0 + lane * laneW, 0); ctx.lineTo(x0 + lane * laneW, H); ctx.stroke()
       }
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'
+      ctx.font = 'bold 11px system-ui'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'bottom'
+      LANE_LABELS.forEach((label, lane) => ctx.fillText(label.toUpperCase(), x0 + (lane + 0.5) * laneW, H - 8))
 
       // Play line
       ctx.shadowBlur = 10
@@ -103,53 +129,63 @@ export default function FallingNotes({ song, currentBeat, system, showNoteNames,
       ctx.beginPath(); ctx.moveTo(0, playLineY); ctx.lineTo(W, playLineY); ctx.stroke()
       ctx.shadowBlur = 0
 
-      const beat   = beatRef.current
-      const notes  = songRef.current.notes
-      const lt     = layoutRef.current
+      const beat = beatRef.current
+      const notes = songRef.current.notes
+      const lt = layoutRef.current
+      const states = verdictsRef.current
+      const waiting = waitingRef.current
+      const beatPx = playLineY / BEATS_VISIBLE
+      const maxBeatsBelow = (H - playLineY) / beatPx
 
-      // How many beats of "below-the-line" space the canvas provides.
-      const maxBeatsBelow = BEATS_VISIBLE * ((H - playLineY) / playLineY)
+      if (hasLeft && leftPart) {
+        drawLeftLane(ctx, leftPart.events, beat, { x: 0, width: x0, playLineY, beatPx, height: H }, {
+          verdicts: leftPart.verdicts,
+          showFingers: leftPart.showFingers,
+          waitingIndex: leftPart.waitingIndex,
+          dimmed: false,
+          time,
+        })
+      }
 
-      notes.forEach(note => {
-        const bun = note.startBeat - beat   // beats until note hits line (negative = past)
-
+      notes.forEach((note, i) => {
+        const bun = note.startBeat - beat // beats until the note reaches the line
         if (bun > BEATS_VISIBLE || bun < -(note.durationBeats + maxBeatsBelow)) return
 
         const pos = lt.get(note.midiNote)
         if (!pos) return
 
-        const yProgress = 1 - bun / BEATS_VISIBLE
-        const noteY  = yProgress * playLineY - (note.durationBeats / BEATS_VISIBLE) * playLineY
-        const noteH  = Math.max(20, (note.durationBeats / BEATS_VISIBLE) * playLineY)
-        const x      = colToX(pos.col, pos.row) - NOTE_WIDTH / 2
-
+        const verdict = states?.[i] ?? 'pending'
+        const noteH = Math.max(22, note.durationBeats * beatPx - 3)
+        const noteY = playLineY - bun * beatPx - noteH
+        const x = x0 + (laneForRow(pos.row) + 0.5) * laneW - noteW / 2
         const color = midiToColor(note.midiNote)
-        const grad  = ctx.createLinearGradient(x, noteY, x, noteY + noteH)
-        grad.addColorStop(0, color)
-        grad.addColorStop(1, color + 'CC')
 
-        if (Math.abs(bun) < 0.2) { ctx.shadowBlur = 15; ctx.shadowColor = color }
-
-        ctx.fillStyle = grad
-        ctx.beginPath()
-        ctx.roundRect(x, noteY, NOTE_WIDTH, noteH, NOTE_CORNER_RADIUS)
-        ctx.fill()
-
-        ctx.strokeStyle = 'rgba(255,255,255,0.3)'
-        ctx.lineWidth = 1
-        ctx.stroke()
-        ctx.shadowBlur = 0
-
-        // Always show note name when the rectangle is tall enough to fit the text.
-        if (noteH >= 16) {
-          ctx.fillStyle = '#000'
-          ctx.font = `bold ${Math.min(12, Math.floor(noteH - 4))}px system-ui`
-          ctx.textAlign = 'center'
-          ctx.textBaseline = 'middle'
-          ctx.fillText(midiToFrenchName(note.midiNote), x + NOTE_WIDTH / 2, noteY + noteH / 2)
+        ctx.globalAlpha = dimRef.current ? 0.22 : verdict === 'skipped' ? 0.22 : verdict === 'miss' ? 0.35 : 1
+        if (i === waiting) {
+          ctx.shadowBlur = 18 + 10 * Math.sin(time / 180)
+          ctx.shadowColor = color
         }
 
-        if (Math.abs(bun) < 0.05) onNoteAtLineRef.current(note)
+        ctx.fillStyle = color
+        ctx.beginPath()
+        ctx.roundRect(x, noteY, noteW, noteH, NOTE_CORNER_RADIUS)
+        ctx.fill()
+        ctx.shadowBlur = 0
+
+        ctx.strokeStyle = verdict === 'hit' ? '#4ade80' : verdict === 'miss' ? '#f87171' : 'rgba(255,255,255,0.3)'
+        ctx.lineWidth = verdict === 'hit' || verdict === 'miss' ? 3 : 1
+        ctx.stroke()
+
+        const finger = fingersRef.current?.[i]
+        const name = finger ? `${midiToFrenchName(note.midiNote)} ${CIRCLED[finger]}` : midiToFrenchName(note.midiNote)
+        const label = verdict === 'hit' ? `✓ ${name}` : name
+        ctx.fillStyle = '#000'
+        ctx.font = `bold ${Math.min(18, Math.floor(noteH - 6))}px system-ui`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        // Label near the bottom edge — the part that reaches the line first.
+        ctx.fillText(label, x + noteW / 2, noteY + noteH - Math.min(noteH / 2, 16))
+        ctx.globalAlpha = 1
       })
 
       requestAnimationFrame(draw)

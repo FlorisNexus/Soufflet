@@ -1,0 +1,15 @@
+{
+  "id": "ex-mg-do-sol7",
+  "title": "Main gauche : Do et Sol7",
+  "bpm": 72,
+  "tip": "Sol est le bouton juste en dessous de Do. Pour Sol7, l'index va deux rangées plus loin que l'accord majeur. C'est tout l'accompagnement de l'Ode à la joie.",
+  "leftPattern": "polka",
+  "notes": [],
+  "chords": [
+    { "startBeat": 0, "durationBeats": 8, "root": 0, "quality": "maj" },
+    { "startBeat": 8, "durationBeats": 8, "root": 7, "quality": "7" },
+    { "startBeat": 16, "durationBeats": 8, "root": 0, "quality": "maj" },
+    { "startBeat": 24, "durationBeats": 4, "root": 7, "quality": "7" },
+    { "startBeat": 28, "durationBeats": 4, "root": 0, "quality": "maj" }
+  ]
+}

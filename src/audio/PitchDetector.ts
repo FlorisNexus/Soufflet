@@ -1,10 +1,12 @@
 /**
  * @file PitchDetector.ts
- * @description Real-time pitch detection using the pitchy library.
+ * @description Real-time pitch detection using the pitchy library, smoothed by the
+ * note stabilizer so a held note stays lit instead of blinking.
  */
 
 import { PitchDetector as PitchyDetector } from 'pitchy'
 import { frequencyToMidi } from '../constants/notes'
+import { INITIAL_STABILIZER, TREBLE_STABILIZER, stabilize, type StabilizerConfig, type StabilizerState } from './noteStabilizer'
 
 /**
  * Represents a detected musical note.
@@ -28,21 +30,18 @@ export class PitchDetector {
   private processorNode: ScriptProcessorNode | null = null
   private onDetect: ((note: DetectedNote | null) => void) | null = null
 
-  // 0.85 instead of 0.9 — accordion reeds are harmonically rich and clarity
-  // dips during button press/release, causing missed detections at 0.9.
-  private readonly CLARITY_THRESHOLD = 0.85
-  // Hold the last valid detection for up to 80ms before reporting silence.
-  // Prevents brief clarity dips (bellows articulation) from breaking evaluation.
-  private readonly HOLDOFF_MS = 80
-
-  private lastValidNote: DetectedNote | null = null
-  private lastValidAt = 0
+  private readonly config: StabilizerConfig
+  private stabilizer: StabilizerState = INITIAL_STABILIZER
+  /** Last estimate that matched the steady note (its frequency feeds the cents readout). */
+  private lastGood: DetectedNote | null = null
 
   /**
    * Initializes the Pitchy detector.
+   * @param config - Stabilizer thresholds (defaults: right-hand accordion reeds).
    */
-  constructor() {
+  constructor(config: StabilizerConfig = TREBLE_STABILIZER) {
     this.detector = PitchyDetector.forFloat32Array(this.bufferSize)
+    this.config = config
   }
 
   /**
@@ -58,26 +57,29 @@ export class PitchDetector {
   ): void {
     this.onDetect = onDetect
 
+    // Starting twice must not leave a second processor running: each one would keep
+    // calling onDetect, and the old Player restarted the detector on every session.
+    this.processorNode?.disconnect()
     this.processorNode = context.createScriptProcessor(this.bufferSize, 1, 1)
+    this.stabilizer = INITIAL_STABILIZER
+    this.lastGood = null
     this.processorNode.onaudioprocess = (event) => {
       const buffer = event.inputBuffer.getChannelData(0)
       const [frequency, clarity] = this.detector.findPitch(buffer, context.sampleRate)
+      const midi = frequency > 0 ? frequencyToMidi(frequency) : null
+      const { state, note, fresh } = stabilize(
+        this.stabilizer,
+        { midi, clarity, rms: rootMeanSquare(buffer), nowMs: performance.now() },
+        this.config,
+      )
+      this.stabilizer = state
 
-      if (clarity >= this.CLARITY_THRESHOLD && frequency > 0) {
-        const midiNote = frequencyToMidi(frequency)
-        const note: DetectedNote = { midiNote, frequency, clarity }
-        this.lastValidNote = note
-        this.lastValidAt = Date.now()
-        this.onDetect?.(note)
-      } else {
-        // Hold the last valid note for HOLDOFF_MS before reporting silence.
-        if (this.lastValidNote && Date.now() - this.lastValidAt < this.HOLDOFF_MS) {
-          this.onDetect?.(this.lastValidNote)
-        } else {
-          this.lastValidNote = null
-          this.onDetect?.(null)
-        }
+      if (note === null) {
+        this.lastGood = null
+      } else if (fresh || this.lastGood?.midiNote !== note) {
+        this.lastGood = { midiNote: note, frequency, clarity }
       }
+      this.onDetect?.(this.lastGood)
     }
 
     source.connect(this.processorNode)
@@ -91,7 +93,13 @@ export class PitchDetector {
     this.processorNode?.disconnect()
     this.processorNode = null
     this.onDetect = null
-    this.lastValidNote = null
-    this.lastValidAt = 0
+    this.stabilizer = INITIAL_STABILIZER
+    this.lastGood = null
   }
+}
+
+function rootMeanSquare(buffer: Float32Array): number {
+  let sum = 0
+  for (let i = 0; i < buffer.length; i++) sum += buffer[i] * buffer[i]
+  return Math.sqrt(sum / buffer.length)
 }

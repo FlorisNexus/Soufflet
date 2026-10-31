@@ -2,10 +2,12 @@
  * @file Listen.tsx
  * @description Listen mode — plays the song with synthesized accordion sound so the
  * user can internalize the melody and tempo before attempting to play it themselves.
- * No microphone, no scoring — just the music and the visual keyboard.
+ * Songs with a chord chart also play the left-hand accompaniment (bass + chords), with
+ * the bass side drawn on the left; either hand can be heard alone.
+ * No microphone, no scoring — just the music and the visual keyboards.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import type { Song, SongNote } from '../songs/schema'
 import { usePlayerState } from '../hooks/usePlayerState'
 import ButtonLayout from '../display/ButtonLayout'
@@ -16,6 +18,21 @@ import { midiToColor, midiToFrenchNameWithOctave } from '../constants/notes'
 import ProgressBar from '../display/ProgressBar'
 import { MicrophoneManager } from '../audio/MicrophoneManager'
 import { PitchDetector } from '../audio/PitchDetector'
+import { useNoteCrossings } from '../hooks/useNoteCrossings'
+import { TEMPO_STEP } from '../practice/tempoRamp'
+import { suggestFingering } from '../practice/fingering'
+import { loadPracticePrefs } from '../store/practicePrefs'
+import KeyboardLegend from '../display/KeyboardLegend'
+import type { UpcomingNote } from '../display/ButtonLayout'
+import BassLayout, { type LeftCue } from '../display/BassLayout'
+import HandsSelector from '../display/HandsSelector'
+import { availableHands, type Hands } from '../practice/hands'
+import { songEndBeat, songLeftEvents } from '../songs/leftHand'
+import { leftEventMidis } from '../audio/leftHandSound'
+
+/** Synth levels: the melody leads, the accompaniment sits under it. */
+const BASS_GAIN = 0.11
+const CHORD_GAIN = 0.06
 
 type Props = {
   song: Song
@@ -31,9 +48,22 @@ export default function Listen({ song, system, onBack }: Props) {
   const clearNoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const kbMicRef = useRef(new MicrophoneManager())
   const kbDetectorRef = useRef(new PitchDetector())
+  const [showFingering] = useState(() => loadPracticePrefs().showFingering)
+  const fingering = useMemo(() => suggestFingering(song.notes, system), [song.notes, system])
+  const fingers = useMemo(() => (showFingering ? fingering.map(f => f?.finger ?? null) : undefined), [fingering, showFingering])
 
-  const { isPlaying, isFinished, currentBeat, tempoMultiplier, play, stop, seek, setTempoMultiplier, totalBeats } =
-    usePlayerState(song)
+  const leftEvents = useMemo(() => songLeftEvents(song), [song])
+  const leftAsNotes = useMemo(
+    () => leftEvents.map((e, i): SongNote => ({ midiNote: i, startBeat: e.startBeat, durationBeats: e.durationBeats })),
+    [leftEvents],
+  )
+  const hands = availableHands(song)
+  const [heard, setHeard] = useState<Hands>(hands.includes('deux') ? 'deux' : hands[0])
+  const withLeft = heard !== 'droite' && leftEvents.length > 0
+  const withRight = heard !== 'gauche'
+
+  const { isPlaying, isFinished, currentBeat, tempoMultiplier, play, stop, seek, setTempoMultiplier, totalBeats, beatRef, seekEpochRef } =
+    usePlayerState(song, { endBeat: songEndBeat(song) })
 
   // Auto-start mic for keyboard display — shows played notes even before pressing Ecouter.
   useEffect(() => {
@@ -80,13 +110,26 @@ export default function Listen({ song, system, onBack }: Props) {
   }, [stop, play, synth])
 
   const handleNoteAtLine = useCallback((note: SongNote) => {
+    if (!withRight) return
     const durationS = (note.durationBeats * 60) / (song.bpm * tempoMultiplier)
     synth.playNote(note.midiNote, durationS)
     setCurrentNote(note)
 
     if (clearNoteTimer.current) clearTimeout(clearNoteTimer.current)
     clearNoteTimer.current = setTimeout(() => setCurrentNote(null), durationS * 1000 + 200)
-  }, [synth, song.bpm, tempoMultiplier])
+  }, [synth, song.bpm, tempoMultiplier, withRight])
+
+  const handleLeftAtLine = useCallback((note: SongNote) => {
+    if (!withLeft) return
+    const e = leftEvents[note.midiNote]
+    const durationS = (e.durationBeats * 60) / (song.bpm * tempoMultiplier)
+    const gain = e.kind === 'bass' || e.kind === 'counter' ? BASS_GAIN : CHORD_GAIN
+    leftEventMidis(e).forEach(m => synth.playNote(m, durationS, gain))
+  }, [withLeft, leftEvents, synth, song.bpm, tempoMultiplier])
+
+  // Each note plays exactly once as it reaches the line (it used to restart every frame).
+  useNoteCrossings(song.notes, isPlaying, beatRef, seekEpochRef, handleNoteAtLine)
+  useNoteCrossings(leftAsNotes, isPlaying, beatRef, seekEpochRef, handleLeftAtLine)
 
   useEffect(() => {
     if (isFinished) synth.stopAll()
@@ -101,6 +144,15 @@ export default function Listen({ song, system, onBack }: Props) {
   }, [handleStop, synth])
 
   const noteColor = currentNote ? midiToColor(currentNote.midiNote) : null
+  // Next notes numbered on the keyboard, so the hand path can be watched while listening.
+  const firstLeft = leftEvents.findIndex(e => e.startBeat >= currentBeat - 1e-3)
+  const leftCues: LeftCue[] = firstLeft === -1 ? [] : leftEvents.slice(firstLeft, firstLeft + 3)
+    .map(e => ({ kind: e.kind, column: e.column, finger: e.finger }))
+  const firstUpcoming = withRight ? song.notes.findIndex(n => n.startBeat >= currentBeat - 1e-3) : -1
+  const upcoming: UpcomingNote[] = firstUpcoming === -1 ? [] : song.notes.slice(firstUpcoming, firstUpcoming + 3).map((n, k) => {
+    const f = fingering[firstUpcoming + k]
+    return { midi: n.midiNote, ...(f ? { row: f.row, col: f.col } : {}), ...(f && showFingering ? { finger: f.finger } : {}) }
+  })
 
   return (
     <div
@@ -141,10 +193,12 @@ export default function Listen({ song, system, onBack }: Props) {
 
         <div className="flex-1" />
 
+        {hands.length > 1 && <HandsSelector value={heard} onChange={setHeard} available={hands} />}
+
         {/* Tempo controls */}
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setTempoMultiplier(Math.max(0.5, tempoMultiplier - 0.1))}
+            onClick={() => setTempoMultiplier(tempoMultiplier - TEMPO_STEP)}
             className="w-7 h-7 flex items-center justify-center rounded-lg text-sm font-bold transition-colors"
             style={{ background: 'rgba(255,255,255,0.06)', color: '#9ca3af' }}
           >−</button>
@@ -155,7 +209,7 @@ export default function Listen({ song, system, onBack }: Props) {
             {Math.round(tempoMultiplier * 100)}%
           </span>
           <button
-            onClick={() => setTempoMultiplier(Math.min(1.2, tempoMultiplier + 0.1))}
+            onClick={() => setTempoMultiplier(tempoMultiplier + TEMPO_STEP)}
             className="w-7 h-7 flex items-center justify-center rounded-lg text-sm font-bold transition-colors"
             style={{ background: 'rgba(255,255,255,0.06)', color: '#9ca3af' }}
           >+</button>
@@ -164,6 +218,13 @@ export default function Listen({ song, system, onBack }: Props) {
 
       {/* ── MAIN AREA ───────────────────────────────────────────────────── */}
       <div className="flex flex-1 overflow-hidden">
+
+        {/* ── LEFT PANEL — bass side, when the left hand plays ─────────── */}
+        {withLeft && (
+          <aside className="shrink-0 border-r overflow-y-auto py-3 px-2" style={{ borderColor: 'rgba(255,255,255,0.06)', background: 'rgba(8,8,18,0.95)' }}>
+            <BassLayout cues={leftCues} showFingering={showFingering} focusColumns={[...new Set(leftEvents.map(e => e.column))]} />
+          </aside>
+        )}
 
         {/* ── LEFT COLUMN ─────────────────────────────────────────────── */}
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
@@ -174,8 +235,9 @@ export default function Listen({ song, system, onBack }: Props) {
               song={song}
               currentBeat={currentBeat}
               system={system}
-              showNoteNames={true}
-              onNoteAtLine={handleNoteAtLine}
+              fingers={fingers}
+              left={withLeft ? { events: leftEvents, showFingers: showFingering } : undefined}
+              rightDimmed={!withRight}
             />
           </div>
 
@@ -254,7 +316,7 @@ export default function Listen({ song, system, onBack }: Props) {
 
         {/* ── RIGHT PANEL — vertical keyboard ─────────────────────────── */}
         <aside
-          className="shrink-0 flex items-start justify-center overflow-y-auto border-l"
+          className="shrink-0 border-l flex flex-col gap-2"
           style={{
             width: '24rem',
             borderColor: 'rgba(255,255,255,0.06)',
@@ -263,11 +325,16 @@ export default function Listen({ song, system, onBack }: Props) {
             boxShadow: '-1px 0 0 0 rgba(99,102,241,0.08)',
           }}
         >
-          <ButtonLayout
-            system={system}
-            activeMidi={liveNote ?? currentNote?.midiNote ?? null}
-            orientation="vertical"
-          />
+          <div className="flex-1 min-h-0">
+            <ButtonLayout
+              system={system}
+              activeMidi={liveNote ?? currentNote?.midiNote ?? null}
+              upcoming={upcoming}
+              orientation="vertical"
+              fit
+            />
+          </div>
+          <KeyboardLegend showFingering={showFingering} />
         </aside>
       </div>
 

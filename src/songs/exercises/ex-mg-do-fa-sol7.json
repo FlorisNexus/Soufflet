@@ -1,0 +1,18 @@
+{
+  "id": "ex-mg-do-fa-sol7",
+  "title": "Main gauche : Do, Fa, Sol7",
+  "bpm": 72,
+  "tip": "Fa est juste au-dessus de Do, Sol juste en dessous : trois boutons voisins, la main bouge à peine. Les trois accords de la plupart des chansons.",
+  "leftPattern": "polka",
+  "notes": [],
+  "chords": [
+    { "startBeat": 0, "durationBeats": 4, "root": 0, "quality": "maj" },
+    { "startBeat": 4, "durationBeats": 4, "root": 5, "quality": "maj" },
+    { "startBeat": 8, "durationBeats": 4, "root": 7, "quality": "7" },
+    { "startBeat": 12, "durationBeats": 4, "root": 0, "quality": "maj" },
+    { "startBeat": 16, "durationBeats": 4, "root": 0, "quality": "maj" },
+    { "startBeat": 20, "durationBeats": 4, "root": 5, "quality": "maj" },
+    { "startBeat": 24, "durationBeats": 4, "root": 7, "quality": "7" },
+    { "startBeat": 28, "durationBeats": 4, "root": 0, "quality": "maj" }
+  ]
+}

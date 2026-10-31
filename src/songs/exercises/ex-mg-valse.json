@@ -1,0 +1,13 @@
+{
+  "id": "ex-mg-valse",
+  "title": "Main gauche : la valse",
+  "bpm": 96,
+  "tip": "Valse : une basse puis deux accords — boum, tchak, tchak. Le pouls du musette.",
+  "leftPattern": "valse",
+  "notes": [],
+  "chords": [
+    { "startBeat": 0, "durationBeats": 6, "root": 0, "quality": "maj" },
+    { "startBeat": 6, "durationBeats": 12, "root": 7, "quality": "7" },
+    { "startBeat": 18, "durationBeats": 6, "root": 0, "quality": "maj" }
+  ]
+}
