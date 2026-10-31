@@ -24,10 +24,12 @@ type Options = {
   isPlaying: boolean
   waitMode: boolean
   beatsPerSecond: number
-  /** Current song position, updated by the caller every render. */
-  beatRef: RefObject<number>
+  /** Exact current song position (see usePlayerState.beatNow). */
+  getBeat: () => number
   /** Pitch heard by the microphone (MIDI) or null. */
   midiRef: RefObject<number | null>
+  /** When the heard pitch started, stamped at the source (optional, see JudgeInput). */
+  midiSinceRef?: RefObject<number>
   /** Written by the judge: beat the clock must hold at (wait mode), else null. */
   gateRef: RefObject<number | null>
   onEvent: (event: JudgeEvent) => void
@@ -47,7 +49,7 @@ type UseSongJudgeReturn = {
 }
 
 export function useSongJudge({
-  notes, isPlaying, waitMode, beatsPerSecond, beatRef, midiRef, gateRef, onEvent, countWrongNotes = true,
+  notes, isPlaying, waitMode, beatsPerSecond, getBeat, midiRef, midiSinceRef, gateRef, onEvent, countWrongNotes = true,
 }: Options): UseSongJudgeReturn {
   const [judge, setJudge] = useState<JudgeState>(() => armJudge(notes))
   const judgeRef = useRef(judge)
@@ -80,7 +82,7 @@ export function useSongJudge({
       const { state, events } = judgeTick(
         judgeRef.current,
         notes,
-        { beat: beatRef.current, midi: midiRef.current, beatsPerSecond: bpsRef.current, nowMs: performance.now() },
+        { beat: getBeat(), midi: midiRef.current, beatsPerSecond: bpsRef.current, nowMs: performance.now(), heardSinceMs: midiSinceRef?.current },
         { ...DEFAULT_JUDGE_CONFIG, waitMode: waitModeRef.current, countWrongNotes },
       )
       if (events.length > 0) {
@@ -93,7 +95,7 @@ export function useSongJudge({
     }
     const id = window.setInterval(tick, JUDGE_TICK_MS)
     return () => window.clearInterval(id)
-  }, [isPlaying, notes, beatRef, midiRef, commit, countWrongNotes])
+  }, [isPlaying, notes, getBeat, midiRef, midiSinceRef, commit, countWrongNotes])
 
   const arm = useCallback((fromBeat = 0, toBeat = Infinity) => {
     commit(armJudge(notes, fromBeat, toBeat))

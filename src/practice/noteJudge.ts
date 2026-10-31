@@ -16,6 +16,15 @@ export type JudgeState = {
   readonly heldMidi: number | null
   readonly heldSinceMs: number
   readonly heldCounted: boolean
+  /**
+   * Beat at which each note was attacked, when the hit came from a fresh attack (null
+   * when the pitch was already sounding, e.g. a repeated note held through).
+   */
+  readonly hitBeats: readonly (number | null)[]
+  /** Last beat each played note was still heard (capped at the note's end). */
+  readonly releaseBeats: readonly (number | null)[]
+  /** Note currently being held after its hit, or -1. */
+  readonly sustainIndex: number
 }
 
 export type JudgeConfig = {
@@ -34,6 +43,9 @@ export type JudgeConfig = {
   countWrongNotes: boolean
 }
 
+/** A hit counts as a fresh attack when the pitch appeared at most this long ago. */
+const ATTACK_WINDOW_MS = 150
+
 export const DEFAULT_JUDGE_CONFIG: JudgeConfig = {
   waitMode: false,
   earlySec: 0.25,
@@ -48,10 +60,16 @@ export type JudgeInput = {
   midi: number | null
   beatsPerSecond: number
   nowMs: number
+  /**
+   * When the current pitch started, timestamped by the audio callback that heard it.
+   * Makes attack timing independent of how often the judge ticks; without it the tick
+   * that first saw the pitch is used.
+   */
+  heardSinceMs?: number
 }
 
 export type JudgeEvent =
-  | { type: 'hit'; index: number; firstTry: boolean }
+  | { type: 'hit'; index: number; firstTry: boolean; attackBeat: number | null }
   | { type: 'miss'; index: number }
   | { type: 'wrong'; index: number; playedMidi: number }
 
@@ -71,6 +89,9 @@ export function armJudge(notes: readonly SongNote[], fromBeat = 0, toBeat = Infi
     heldMidi: null,
     heldSinceMs: 0,
     heldCounted: false,
+    hitBeats: notes.map(() => null),
+    releaseBeats: notes.map(() => null),
+    sustainIndex: -1,
   }
 }
 
@@ -119,11 +140,20 @@ export function judgeTick(
   const events: JudgeEvent[] = []
   const verdicts = [...state.verdicts]
   const wrongAttempts = [...state.wrongAttempts]
+  const hitBeats = [...state.hitBeats]
+  const releaseBeats = [...state.releaseBeats]
 
-  let { heldSinceMs, heldCounted } = state
+  let { heldSinceMs, heldCounted, sustainIndex } = state
   if (input.midi !== state.heldMidi) {
     heldSinceMs = input.nowMs
     heldCounted = false
+  }
+
+  // The note played last keeps sounding: extend it while its pitch is still heard.
+  if (sustainIndex !== -1) {
+    const n = notes[sustainIndex]
+    if (input.midi === n.midiNote) releaseBeats[sustainIndex] = Math.min(input.beat, n.startBeat + n.durationBeats)
+    else sustainIndex = -1
   }
 
   const playable = playableIndices(state, notes, input, config)
@@ -131,7 +161,13 @@ export function judgeTick(
 
   if (hitIndex !== undefined) {
     verdicts[hitIndex] = 'hit'
-    events.push({ type: 'hit', index: hitIndex, firstTry: wrongAttempts[hitIndex] === 0 })
+    // When did the attack happen? The pitch appeared at heldSinceMs, up to one tick ago.
+    const sinceMs = input.nowMs - (input.heardSinceMs ?? heldSinceMs)
+    const attackBeat = sinceMs <= ATTACK_WINDOW_MS ? input.beat - (sinceMs / 1000) * input.beatsPerSecond : null
+    hitBeats[hitIndex] = attackBeat
+    releaseBeats[hitIndex] = input.beat
+    sustainIndex = hitIndex
+    events.push({ type: 'hit', index: hitIndex, firstTry: wrongAttempts[hitIndex] === 0, attackBeat })
     // The pitch is consumed: still holding it into the next note's window is legato,
     // not a wrong note. Only a new pitch can count against the next note.
     heldCounted = true
@@ -161,7 +197,7 @@ export function judgeTick(
   }
 
   return {
-    state: { verdicts, wrongAttempts, heldMidi: input.midi, heldSinceMs, heldCounted },
+    state: { verdicts, wrongAttempts, heldMidi: input.midi, heldSinceMs, heldCounted, hitBeats, releaseBeats, sustainIndex },
     events,
   }
 }

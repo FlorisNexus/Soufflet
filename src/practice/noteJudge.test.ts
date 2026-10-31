@@ -94,7 +94,7 @@ describe('noteJudge — wrong notes', () => {
 
   it('same in wait mode: the held note does not cost the next one its first try', () => {
     const { events } = run(armJudge(NOTES), [[0, 60, 0], [0.9, 60, 900], [1, 60, 1300], [1, 62, 1400]], WAIT)
-    expect(events).toContainEqual({ type: 'hit', index: 1, firstTry: true })
+    expect(events).toContainEqual(expect.objectContaining({ type: 'hit', index: 1, firstTry: true }))
   })
 
   it('with countWrongNotes off (both hands), other pitches are ignored but hits still count', () => {
@@ -106,7 +106,7 @@ describe('noteJudge — wrong notes', () => {
 
   it('reports a hit after a wrong note as not first-try', () => {
     const { events } = run(armJudge(NOTES), [[0, 61, 0], [0.2, 61, 200], [0.3, 60, 300]], TEMPO)
-    expect(events).toContainEqual({ type: 'hit', index: 0, firstTry: false })
+    expect(events).toContainEqual(expect.objectContaining({ type: 'hit', index: 0, firstTry: false }))
   })
 })
 

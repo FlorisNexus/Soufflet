@@ -8,12 +8,13 @@ import Home from './pages/Home'
 import Player from './pages/Player'
 import Listen from './pages/Listen'
 import FreePlay from './pages/FreePlay'
+import Progress from './pages/Progress'
 import Calibration from './pages/Calibration'
 import { useCalibration } from './hooks/useCalibration'
 import type { Song } from './songs/schema'
 import type { Hands } from './practice/hands'
 
-type View = 'home' | 'player' | 'listen' | 'free'
+type View = 'home' | 'player' | 'listen' | 'free' | 'progress'
 
 export default function App() {
   const { status, calibration, saveCalibration, clearCalibration } = useCalibration()
@@ -58,6 +59,10 @@ export default function App() {
     )
   }
 
+  if (view === 'progress') {
+    return <Progress onBack={() => setView('home')} />
+  }
+
   if (view === 'free') {
     return (
       <FreePlay
@@ -74,6 +79,8 @@ export default function App() {
       onListen={song => { setActiveSong(song); setView('listen') }}
       onFreePlay={() => setView('free')}
       onRecalibrate={clearCalibration}
+      onProgress={() => setView('progress')}
+      system={calibration.system}
     />
   )
 }

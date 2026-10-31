@@ -69,6 +69,7 @@ describe('usePlayerState — options', () => {
     let now = 0
     const frames: FrameRequestCallback[] = []
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { frames.push(cb); return frames.length })
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
     const gateRef = { current: 0.5 as number | null }
     const { result } = renderHook(() => usePlayerState(MOCK_SONG, { gateRef }))
     const step = (ms: number) => act(() => { now += ms; frames.shift()?.(now) })
@@ -87,6 +88,7 @@ describe('usePlayerState — options', () => {
     let now = 0
     const frames: FrameRequestCallback[] = []
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { frames.push(cb); return frames.length })
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
     vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
     const loopEndRef = { current: 1 as number | null }
     let laps = 0
@@ -109,6 +111,7 @@ describe('usePlayerState — options', () => {
     let now = 0
     const frames: FrameRequestCallback[] = []
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { frames.push(cb); return frames.length })
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
     const onFinish = vi.fn()
     const { result } = renderHook(() => usePlayerState(MOCK_SONG, { onFinish }))
     const step = (ms: number) => act(() => { now += ms; frames.pop()?.(now) })
@@ -118,6 +121,21 @@ describe('usePlayerState — options', () => {
     step(2500) // past the 2-beat song
     expect(onFinish).toHaveBeenCalledTimes(1)
     expect(result.current.isFinished).toBe(true)
+    vi.restoreAllMocks()
+  })
+  it('beatNow gives the exact position between animation frames, gate included', () => {
+    const frames: FrameRequestCallback[] = []
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { frames.push(cb); return frames.length })
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+    const gateRef = { current: null as number | null }
+    const { result } = renderHook(() => usePlayerState(MOCK_SONG, { gateRef }))
+
+    act(() => { result.current.play() })  // playback starts (clock anchored) at t = 1000 ms
+    act(() => { frames.pop()?.(1000) })
+    now.mockReturnValue(1500)             // half a second later, no frame drawn since
+    expect(result.current.beatNow()).toBeCloseTo(0.5)  // 60 BPM
+    gateRef.current = 0.3
+    expect(result.current.beatNow()).toBeCloseTo(0.3)
     vi.restoreAllMocks()
   })
 })

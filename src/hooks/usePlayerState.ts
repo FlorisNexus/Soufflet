@@ -35,6 +35,12 @@ type UsePlayerStateReturn = PlayerState & {
   beatRef: RefObject<number>
   /** Incremented on every play / stop / seek: lets frame consumers tell a jump from playback. */
   seekEpochRef: RefObject<number>
+  /**
+   * Exact position right now, computed from the clock's anchor (not the last animation
+   * frame), gate and song end included. The note judge measures attack timing with it,
+   * so rhythm feedback stays exact even when the browser drops frames.
+   */
+  beatNow: () => number
 }
 
 type PlayerOptions = {
@@ -100,7 +106,7 @@ export function usePlayerState(song: Song, options: PlayerOptions = {}): UsePlay
     const loop = (timestamp: number) => {
       if (startTimeRef.current === null) startTimeRef.current = timestamp
 
-      const elapsedSeconds = (timestamp - startTimeRef.current) / 1000
+      const elapsedSeconds = Math.max(0, timestamp - startTimeRef.current) / 1000
       const beatsPerSecond = (song.bpm / 60) * tempoRef.current
       let currentBeat = startBeatRef.current + elapsedSeconds * beatsPerSecond
 
@@ -138,7 +144,9 @@ export function usePlayerState(song: Song, options: PlayerOptions = {}): UsePlay
 
   const play = useCallback(() => {
     seekEpochRef.current += 1
-    startTimeRef.current = null
+    // Anchor the clock now, not at the next animation frame (which can be late when the
+    // browser drops frames): beat 0 is the moment playback starts, for the judge too.
+    startTimeRef.current = performance.now()
     isPlayingRef.current = true
     // Respect any position set by seek(); default 0 on first play or after stop().
     setState(prev => ({ ...prev, isPlaying: true, isFinished: false, currentBeat: startBeatRef.current }))
@@ -188,5 +196,13 @@ export function usePlayerState(song: Song, options: PlayerOptions = {}): UsePlay
     return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current) }
   }, [])
 
-  return { ...state, play, stop, seek, setTempoMultiplier, totalBeats, beatRef, seekEpochRef }
+  const beatNow = useCallback(() => {
+    if (!isPlayingRef.current || startTimeRef.current === null) return beatRef.current
+    let beat = startBeatRef.current + ((performance.now() - startTimeRef.current) / 1000) * (song.bpm / 60) * tempoRef.current
+    const gate = gateRef?.current ?? null
+    if (gate !== null && gate >= startBeatRef.current) beat = Math.min(beat, gate)
+    return Math.min(beat, totalBeats)
+  }, [song.bpm, gateRef, totalBeats])
+
+  return { ...state, play, stop, seek, setTempoMultiplier, totalBeats, beatRef, seekEpochRef, beatNow }
 }

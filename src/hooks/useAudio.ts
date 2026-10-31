@@ -30,6 +30,8 @@ type UseAudioReturn = AudioState & {
    * poll every frame (the note judge) read this instead of waiting for a React render.
    */
   midiRef: RefObject<number | null>
+  /** performance.now() when the heard pitch last changed (set in the audio callback). */
+  midiSinceRef: RefObject<number>
   /** Starts the microphone and detection pipeline */
   startListening: () => Promise<void>
   /** Stops the microphone and detection pipeline */
@@ -54,6 +56,7 @@ export function useAudio(system: AccordionSystem): UseAudioReturn {
   const detectorRef = useRef(new PitchDetector())
   const mapperRef = useRef(new NoteMapper(system))
   const midiRef = useRef<number | null>(null)
+  const midiSinceRef = useRef(0)
 
   // Sync the mapper when the system preference changes (C ↔ B)
   useEffect(() => {
@@ -78,7 +81,9 @@ export function useAudio(system: AccordionSystem): UseAudioReturn {
       const source = micRef.current.getSourceNode()
       detectorRef.current.start(context, source, (detected: DetectedNote | null) => {
         const mappedNote = detected ? mapperRef.current.map(detected.midiNote) : null
-        midiRef.current = mappedNote?.midiNote ?? null
+        const midi = mappedNote?.midiNote ?? null
+        if (midi !== midiRef.current) midiSinceRef.current = performance.now()
+        midiRef.current = midi
         setState(prev => ({ ...prev, detectedNote: mappedNote }))
       })
       setState(prev => ({ ...prev, isListening: true, error: null }))
@@ -95,5 +100,5 @@ export function useAudio(system: AccordionSystem): UseAudioReturn {
     setState({ isListening: false, detectedNote: null, error: null })
   }, [])
 
-  return { ...state, midiRef, startListening, stopListening }
+  return { ...state, midiRef, midiSinceRef, startListening, stopListening }
 }

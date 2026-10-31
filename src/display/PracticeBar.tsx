@@ -18,6 +18,8 @@ type Props = {
   onAutoTempoChange: (autoTempo: boolean) => void
   showFingering: boolean
   onShowFingeringChange: (showFingering: boolean) => void
+  metronome: boolean
+  onMetronomeChange: (metronome: boolean) => void
   loopState: LoopState
   laps: number
   onLoopClick: () => void
@@ -53,6 +55,7 @@ export default function PracticeBar({
   waitMode, onWaitModeChange,
   tempo, onTempoStep, autoTempo, onAutoTempoChange,
   showFingering, onShowFingeringChange,
+  metronome, onMetronomeChange,
   loopState, laps, onLoopClick, onLoopClear,
 }: Props) {
   const loopLabel = loopState === 'off' ? '⟲ Boucle : poser A' : loopState === 'draft' ? '⟲ Poser B (fin)' : `⟲ Boucle · tour ${laps + 1}`
@@ -119,6 +122,23 @@ export default function PracticeBar({
           }}
         >
           {showFingering ? '✋ Doigtés' : '1-2-3 Ordre'}
+        </button>
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <span className={LABEL}>Battue</span>
+        <button
+          onClick={() => onMetronomeChange(!metronome)}
+          aria-pressed={metronome}
+          title="Un clic à chaque temps, au tempo choisi"
+          className="px-3 py-1.5 rounded-lg text-xs font-bold border transition-all active:scale-95"
+          style={{
+            borderColor: metronome ? 'rgba(245,158,11,0.4)' : 'rgba(255,255,255,0.08)',
+            color: metronome ? '#f59e0b' : '#9ca3af',
+            background: metronome ? 'rgba(245,158,11,0.08)' : 'transparent',
+          }}
+        >
+          {metronome ? '🔔 Métronome' : '🔕 Métronome'}
         </button>
       </div>
 

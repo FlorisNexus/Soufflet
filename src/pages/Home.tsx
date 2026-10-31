@@ -8,6 +8,8 @@ import { SONGS } from '../songs/songLoader'
 import { progressStore } from '../store/progressStore'
 import type { Song } from '../songs/schema'
 import PathSection from '../display/PathSection'
+import DailySession from '../display/DailySession'
+import type { AccordionSystem } from '../constants/layouts'
 import type { Hands } from '../practice/hands'
 
 type Props = {
@@ -16,6 +18,9 @@ type Props = {
   onListen: (song: Song) => void
   onFreePlay: () => void
   onRecalibrate: () => void
+  /** Opens « Mes progrès ». */
+  onProgress: () => void
+  system: AccordionSystem
 }
 
 /**
@@ -37,7 +42,7 @@ function StarRating({ stars }: { stars: number }) {
  * Main entrance screen for the application.
  * Displays a grid of song cards with their titles, BPMs, and user progress.
  */
-export default function Home({ onPlay, onListen, onFreePlay, onRecalibrate }: Props) {
+export default function Home({ onPlay, onListen, onFreePlay, onRecalibrate, onProgress, system }: Props) {
   // forceRender used to refresh progress indicators after returning from player
   const [, forceRender] = useState(0)
 
@@ -56,6 +61,9 @@ export default function Home({ onPlay, onListen, onFreePlay, onRecalibrate }: Pr
             Apprends l'accordéon chromatique <span className="text-amber-500">sans solfège</span>, par l'écoute et le jeu.
           </p>
         </header>
+
+        {/* Today's practice, composed from progress */}
+        <DailySession system={system} onPlay={onPlay} onProgress={onProgress} />
 
         {/* Free Play entry */}
         <button

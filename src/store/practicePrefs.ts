@@ -10,9 +10,11 @@ export type PracticePrefs = {
   autoTempo: boolean
   /** Keyboard badges show the suggested finger instead of the note order. */
   showFingering: boolean
+  /** A click on every beat while playing. */
+  metronome: boolean
 }
 
-const DEFAULTS: PracticePrefs = { waitMode: true, autoTempo: true, showFingering: true }
+const DEFAULTS: PracticePrefs = { waitMode: true, autoTempo: true, showFingering: true, metronome: false }
 
 export function loadPracticePrefs(): PracticePrefs {
   try {
@@ -21,6 +23,7 @@ export function loadPracticePrefs(): PracticePrefs {
       waitMode: typeof parsed.waitMode === 'boolean' ? parsed.waitMode : DEFAULTS.waitMode,
       autoTempo: typeof parsed.autoTempo === 'boolean' ? parsed.autoTempo : DEFAULTS.autoTempo,
       showFingering: typeof parsed.showFingering === 'boolean' ? parsed.showFingering : DEFAULTS.showFingering,
+      metronome: typeof parsed.metronome === 'boolean' ? parsed.metronome : DEFAULTS.metronome,
     }
   } catch {
     return { ...DEFAULTS }

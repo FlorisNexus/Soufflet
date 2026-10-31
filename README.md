@@ -16,6 +16,12 @@ Play whatever you want. The app gives you, in real time:
 - A **5-row keyboard visualisation** with **every** physical button that produces the played note highlighted. Principal candidates are filled with the note's color and pulse; mechanical duplicates (rows 4-5) are outlined only — so you learn that a Do, for instance, is reachable from two different positions on your accordion.
 - A **WebAudio reference tone** button (▶ Référence) playing the equal-temperament target so you can compare by ear what you just played.
 
+### 🗓️ Daily session and progress
+Home opens on **today's practice**, built from your progress like a teacher's lesson plan: a warm-up on an exercise you already master, the next step of the path, a drill on the notes you miss most, and a review of a mastered song you haven't played for a while — ticked as you play them. **Mes progrès** shows your streak, minutes per day and, for every piece, precision and tempo curves.
+
+### ⏱ Rhythm feedback
+Beyond the right note: in Tempo mode the app tells you if you are **ahead or behind** (median of your attacks, corrected for the ~70 ms the microphone needs to hear a note), flags **long notes let go too early**, and says « un peu tard / tôt » live. A **metronome** clicks every beat and stops while wait mode holds a note.
+
 ### 🧭 Learning path (Home)
 Thirteen steps in teaching order: short exercises (Do Ré Mi, five notes, C major scale, arpeggios, one whole row, chromatic scale, a musette phrase) interleaved with the easy songs. A step is mastered at 4 stars; the next one to work on is highlighted, nothing is locked.
 
@@ -53,7 +59,7 @@ Italian Continental C-system: **5 rows, 17/18/17/18/17 buttons, +3 semitones (mi
 - **Audio in:** Web Audio API + [Pitchy](https://github.com/ianprime0509/pitchy) (YIN monophonic pitch detection, ~50 KB, ~30 ms latency)
 - **Audio out (reference tone):** WebAudio `OscillatorNode` (sine, 10 ms attack / 50 ms release)
 - **Rendering:** SVG (Keyboard) + HTML5 Canvas (Falling Notes, Piano Roll)
-- **Testing:** [Vitest](https://vitest.dev/) + [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) (213 tests across 28 files)
+- **Testing:** [Vitest](https://vitest.dev/) + [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) (240 tests across 35 files)
 - **CI/CD:** GitHub Actions
 
 ## 🚀 Getting Started

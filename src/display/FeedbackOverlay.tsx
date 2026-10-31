@@ -10,13 +10,15 @@ type Props = {
   expectedName?: string
   /** The wrong note that was heard, if any (shown next to the expected one) */
   playedName?: string
+  /** Extra word on a correct note ("un peu tard"). */
+  detail?: string
 }
 
 /**
  * Component that displays a discreet visual indicator of the user's performance.
  * Updated to be non-blocking and more professional.
  */
-export default function FeedbackOverlay({ result, expectedName, playedName }: Props) {
+export default function FeedbackOverlay({ result, expectedName, playedName, detail }: Props) {
   if (!result) return null
 
   // Use a smaller, floating indicator instead of a full-screen overlay
@@ -31,6 +33,7 @@ export default function FeedbackOverlay({ result, expectedName, playedName }: Pr
                   animate-in fade-in zoom-in duration-200 border border-white/20`}
     >
       <span className="text-2xl font-black text-white leading-none">{icon}</span>
+      {isCorrect && detail && <span className="text-sm font-bold text-white/90">{detail}</span>}
       {!isCorrect && playedName && (
         <div className="flex flex-col leading-tight">
           <span className="text-[10px] uppercase font-bold text-white/70 tracking-widest">Joué</span>

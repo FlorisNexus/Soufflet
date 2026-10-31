@@ -146,7 +146,7 @@ function PlayerSession({ song, system, onBack, onPlaySong, hands, available, onH
               } : undefined}
               rightDimmed={s.leftOnly}
             />
-            <FeedbackOverlay result={s.feedback?.result ?? null} expectedName={s.feedback?.expectedName} playedName={s.feedback?.playedName} />
+            <FeedbackOverlay result={s.feedback?.result ?? null} expectedName={s.feedback?.expectedName} playedName={s.feedback?.playedName} detail={s.feedback?.detail} />
             {s.lapToast && <PassToast lap={s.lapToast.lap} result={s.lapToast.result} />}
             {s.waitingIndex !== -1 && nextName !== undefined && (
               <div
@@ -198,6 +198,8 @@ function PlayerSession({ song, system, onBack, onPlaySong, hands, available, onH
               onAutoTempoChange={autoTempo => s.updatePrefs({ autoTempo })}
               showFingering={s.prefs.showFingering}
               onShowFingeringChange={showFingering => s.updatePrefs({ showFingering })}
+              metronome={s.prefs.metronome}
+              onMetronomeChange={metronome => s.updatePrefs({ metronome })}
               loopState={s.loopState}
               laps={s.laps}
               onLoopClick={s.handleLoopClick}

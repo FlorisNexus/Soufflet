@@ -18,6 +18,8 @@ export type PassResult = {
   tempoAfter: number
   /** End of song only: the notes of this song that go wrong most often (all sessions). */
   weakNotes?: WeakNote[]
+  /** Rhythm feedback sentences (early / late, notes let go too early). */
+  rhythmLines?: string[]
 }
 
 const pct = (x: number) => `${Math.round(x * 100)} %`
@@ -48,6 +50,7 @@ export function PassToast({ lap, result }: { lap: number; result: PassResult }) 
     >
       <div className="text-xs font-black uppercase tracking-widest text-sky-300">Tour {lap} terminé</div>
       <div className="text-2xl font-black text-white">{result.precision === null ? '—' : pct(result.precision)}</div>
+      {result.rhythmLines?.[0] && <div className="text-xs font-bold text-white/80 max-w-xs">{result.rhythmLines[0]}</div>}
       {tempo && <div className="text-xs font-bold text-sky-200">{tempo}</div>}
     </div>
   )
@@ -107,6 +110,12 @@ export function FinishedOverlay({ title, result, onRetry, onQuit, onDrill }: Fin
             <> avec une précision de <span className="text-amber-500 font-black">{score}</span>.</>
           )}
         </p>
+        {result.rhythmLines && result.rhythmLines.length > 0 && (
+          <div className="mt-4 mx-auto max-w-md text-sm text-gray-300 space-y-1" data-testid="rhythm-feedback">
+            <div className="text-xs font-black uppercase tracking-widest text-amber-400">Rythme</div>
+            {result.rhythmLines.map(line => <p key={line}>{line}</p>)}
+          </div>
+        )}
         {tempo && <p className="mt-3 text-sm font-bold text-green-400">{tempo}</p>}
         {result.waitMode && (
           <p className="mt-3 text-sm text-gray-500">Passe en mode ⏱ Tempo quand tu te sens prêt : c'est là que se gagnent les étoiles.</p>

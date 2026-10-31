@@ -31,6 +31,9 @@ import { buttonInstruction } from '../display/leftLane'
 import { chordName, pcToName } from '../constants/stradella'
 import { progressKey, type Hands } from '../practice/hands'
 import { useLeftHand } from './useLeftHand'
+import { useMetronome } from './useMetronome'
+import { attackLabel, describeRhythm, rhythmReport } from '../practice/rhythm'
+import { practiceLog } from '../store/practiceLog'
 
 /** Name of what the left-hand detector heard. */
 function leftCodeName(code: number): string {
@@ -38,7 +41,7 @@ function leftCodeName(code: number): string {
   return d.kind === 'bass' ? `basse ${pcToName(d.pc)}` : `accord ${chordName(d.root, d.quality)}`
 }
 
-export type Feedback = { result: 'correct' | 'wrong'; expectedName?: string; playedName?: string }
+export type Feedback = { result: 'correct' | 'wrong'; expectedName?: string; playedName?: string; detail?: string }
 
 const COUNTDOWN_FROM = 3
 const UPCOMING_COUNT = 3
@@ -74,7 +77,7 @@ export function usePracticeSession(song: Song, system: AccordionSystem, hands: H
     initialTempo: progressStore.getTempo(song.id) ?? 1,
     gateRef, loopEndRef, onLoopEnd, onFinish, endBeat: songEndBeat(song),
   })
-  const { isPlaying, currentBeat, tempoMultiplier, totalBeats, play, stop, seek, setTempoMultiplier, beatRef } = clock
+  const { isPlaying, currentBeat, tempoMultiplier, totalBeats, play, stop, seek, setTempoMultiplier, beatRef, seekEpochRef, beatNow } = clock
   const beatsPerSecond = (song.bpm / 60) * tempoMultiplier
 
   // The lap ends a little after the last note, so a late last note can still count.
@@ -89,17 +92,23 @@ export function usePracticeSession(song: Song, system: AccordionSystem, hands: H
   }, [])
 
   const onJudgeEvent = useCallback((e: JudgeEvent) => {
-    if (e.type === 'hit') { flash({ result: 'correct' }); return }
+    if (e.type === 'hit') {
+      // Tempo mode: say when the attack was clearly early or late (wait mode has no timing).
+      const detail = prefs.waitMode ? null : attackLabel(e.attackBeat, judged[e.index].startBeat, beatsPerSecond)
+      flash(detail ? { result: 'correct', detail } : { result: 'correct' })
+      return
+    }
     const expectedName = leftOnly
       ? buttonInstruction(leftEvents[e.index].kind, leftEvents[e.index].column)
       : midiToFrenchNameWithOctave(song.notes[e.index].midiNote)
     const playedName = e.type === 'wrong' ? (leftOnly ? leftCodeName(e.playedMidi) : midiToFrenchNameWithOctave(e.playedMidi)) : undefined
     flash(playedName ? { result: 'wrong', expectedName, playedName } : { result: 'wrong', expectedName })
-  }, [leftOnly, leftEvents, song.notes, flash])
+  }, [leftOnly, leftEvents, song.notes, flash, prefs.waitMode, judged, beatsPerSecond])
 
   const { judge, arm, finalize } = useSongJudge({
     notes: judged, isPlaying, waitMode: prefs.waitMode, beatsPerSecond,
-    beatRef, midiRef: leftOnly ? left.codeRef : audio.midiRef, gateRef, onEvent: onJudgeEvent,
+    getBeat: beatNow, midiRef: leftOnly ? left.codeRef : audio.midiRef, gateRef, onEvent: onJudgeEvent,
+    midiSinceRef: leftOnly ? undefined : audio.midiSinceRef,
     countWrongNotes: hands !== 'deux',
   })
 
@@ -121,17 +130,43 @@ export function usePracticeSession(song: Song, system: AccordionSystem, hands: H
     savePracticePrefs(next)
   }, [prefs])
 
+  // Seconds of actual playing go to the practice log (pauses and menus don't count).
+  const playStartRef = useRef<number | null>(null)
+  const accountTime = useCallback((keepCounting: boolean) => {
+    if (playStartRef.current !== null) practiceLog.addSeconds((performance.now() - playStartRef.current) / 1000)
+    playStartRef.current = keepCounting ? performance.now() : null
+  }, [])
+
   const completePass = useCallback((endBeat: number): PassResult => {
     const { summary, state } = finalize(endBeat)
     if (!leftOnly) noteStatsStore.record(passOutcomes(song.notes, state))
     const precision = precisionOf(summary, prefs.waitMode)
     const tempoAfter = prefs.autoTempo && precision !== null ? nextAutoTempo(tempoMultiplier, precision) : tempoMultiplier
     if (tempoAfter !== tempoMultiplier) changeTempo(tempoAfter)
-    return { precision, waitMode: prefs.waitMode, wrongNotes: summary.wrongNotes, tempoBefore: tempoMultiplier, tempoAfter }
-  }, [finalize, leftOnly, song.notes, prefs, tempoMultiplier, changeTempo])
+    // Rhythm: attack timing only means something in Tempo mode; held length in both.
+    const report = rhythmReport(judged, state, beatsPerSecond)
+    const rhythm = prefs.waitMode ? { ...report, timed: 0, early: 0, onTime: 0, late: 0, medianOffsetMs: null } : report
+    if (summary.hits > 0) {
+      practiceLog.addPass({
+        at: new Date().toISOString(),
+        key: progressKey(song, hands),
+        songId: song.id,
+        hands,
+        waitMode: prefs.waitMode,
+        tempo: tempoMultiplier,
+        precision,
+        rhythm: { medianOffsetMs: rhythm.medianOffsetMs, onTime: rhythm.onTime, timed: rhythm.timed, cutShort: rhythm.cutShort },
+      })
+    }
+    return {
+      precision, waitMode: prefs.waitMode, wrongNotes: summary.wrongNotes, tempoBefore: tempoMultiplier, tempoAfter,
+      rhythmLines: describeRhythm(rhythm),
+    }
+  }, [finalize, leftOnly, song, hands, judged, beatsPerSecond, prefs, tempoMultiplier, changeTempo])
 
   useEffect(() => {
     onFinishRef.current = () => {
+      accountTime(false)
       const result = completePass(Infinity)
       const stars = !result.waitMode && result.precision !== null ? Math.round(result.precision * 5) : 0
       if (song.id !== DRILL_ID) progressStore.recordPlay(progressKey(song, hands), stars)
@@ -140,6 +175,7 @@ export function usePracticeSession(song: Song, system: AccordionSystem, hands: H
     }
     onLoopEndRef.current = () => {
       if (!loop) return
+      accountTime(true)
       const result = completePass(loop.endBeat)
       setLaps(laps + 1)
       setLapToast({ lap: laps + 1, result })
@@ -148,7 +184,7 @@ export function usePracticeSession(song: Song, system: AccordionSystem, hands: H
       armFrom(loop.startBeat, loop)
       seek(loopRestartBeat(loop))
     }
-  }, [completePass, song, hands, leftOnly, loop, laps, armFrom, seek])
+  }, [completePass, accountTime, song, hands, leftOnly, loop, laps, armFrom, seek])
 
   const start = useCallback(() => {
     if (timers.current.countdown) return
@@ -169,6 +205,7 @@ export function usePracticeSession(song: Song, system: AccordionSystem, hands: H
       timers.current.countdown = undefined
       setCountdown(null)
       play()
+      playStartRef.current = performance.now()
     }, 1000)
   }, [loop, currentBeat, totalBeats, stop, seek, armFrom, audio, play])
 
@@ -176,10 +213,11 @@ export function usePracticeSession(song: Song, system: AccordionSystem, hands: H
     window.clearInterval(timers.current.countdown)
     timers.current.countdown = undefined
     setCountdown(null)
+    accountTime(false)
     stop()
     armFrom(loop ? loop.startBeat : 0, loop)
     setFeedback(null)
-  }, [stop, armFrom, loop])
+  }, [stop, armFrom, loop, accountTime])
 
   const handleSeek = useCallback((beat: number) => {
     seek(beat)
@@ -238,12 +276,15 @@ export function usePracticeSession(song: Song, system: AccordionSystem, hands: H
     startListening().catch(() => {})
     const t = timers.current
     return () => {
+      accountTime(false)
       stopListening()
       window.clearTimeout(t.feedback)
       window.clearTimeout(t.toast)
       window.clearInterval(t.countdown)
     }
-  }, [startListening, stopListening])
+  }, [startListening, stopListening, accountTime])
+
+  useMetronome(prefs.metronome, totalBeats, isPlaying, beatRef, seekEpochRef)
 
   const summary = useMemo(() => summarize(judge), [judge])
   const fingering = useMemo(() => suggestFingering(song.notes, system), [song.notes, system])

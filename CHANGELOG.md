@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Daily session, progress tracking, rhythm feedback (2026-10-31)
+
+Plan: `30 Repos/conductor/plans/soufflet/_done/[DONE] soufflet-plan-seance-rythme-2026-11.md`.
+
+**Added**
+- **« Ta séance du jour »** on Home (`practice/dailySession.ts`, `display/DailySession.tsx`): warm-up on a mastered exercise (a different one each day; none for a beginner), the recommended path step, the weak-note drill, and a review of the mastered song that has rested longest (≥ 2 days). Items tick as soon as a pass of them is played today; streak and minutes this week shown.
+- **« Mes progrès »** (`pages/Progress.tsx`): streak, total minutes, passes, minutes over the last 14 days, and per piece the precision and tempo curves with the latest rhythm tendency.
+- **Practice log** (`store/practiceLog.ts`): one entry per completed pass (song, hands, mode, tempo, precision, rhythm) and seconds actually played per local day; empty passes are not logged.
+- **Rhythm feedback** (`practice/rhythm.ts`): the judge now records each note's attack and how long it was held. Tempo mode reports the median offset corrected for detection latency (« Plutôt en retard (120 ms) : 6 à l'heure, 1 en avance, 5 en retard »), live « ✓ un peu tard / tôt », and in both modes long notes let go before 60 % of their length. A repeated note held through has no measurable attack and is not counted.
+- **Metronome** (« 🔔 Métronome »): a filtered-noise click per beat (no pitch, so the detector ignores it), following the clock — silent while wait mode holds a note.
+
+**Changed**
+- The clock starts at the exact moment playback starts (not at the next animation frame) and exposes `beatNow()`, the exact position at any instant; the judge measures with it, and attacks are timestamped in the audio callback (`useAudio.midiSinceRef`), so rhythm measurement does not depend on frame rate or on the 30 ms judge tick. Detection latency measured on the real detector: 55 ms median (46–71); the correction uses 70 ms to include microphone input latency.
+
 ### Tests on Node ≥ 25, left-hand layout documented (2026-10-31)
 
 **Fixed**
