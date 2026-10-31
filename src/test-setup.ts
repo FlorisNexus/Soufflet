@@ -2,6 +2,16 @@
 import '@testing-library/jest-dom'
 import { vi } from 'vitest'
 
+// Node ≥ 25 defines its own global `localStorage` (Web Storage), left undefined unless the
+// process gets --localstorage-file. That global hides jsdom's, so every storage test saw
+// `localStorage` as undefined on Node 26 while passing on Node 24 (CI). Put jsdom's back.
+const jsdomWindow = (globalThis as { jsdom?: { window: Window } }).jsdom?.window
+for (const name of ['localStorage', 'sessionStorage'] as const) {
+  if (typeof globalThis[name] === 'undefined' && jsdomWindow) {
+    Object.defineProperty(globalThis, name, { value: jsdomWindow[name], configurable: true, writable: true })
+  }
+}
+
 // Mock Canvas getContext. We expose just enough of the 2D API to let our
 // rendering code execute without runtime errors in jsdom.
 const fakeContext = {
