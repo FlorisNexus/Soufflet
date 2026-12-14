@@ -21,7 +21,6 @@ export default defineConfig(({ mode }) => ({
       key: fs.readFileSync('./localhost-key.pem'),
       cert: fs.readFileSync('./localhost.pem'),
     } : undefined,
-    host: true,
   },
   test: {
     environment: 'jsdom',

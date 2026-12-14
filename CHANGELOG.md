@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Security (2026-12-14)
+- **Vite Critical Security Patch (`CVE-2026-140097` / `GHSA-p4f5-76q4-ffq7`)**: Upgraded `vite` from `^8.0.12` (`8.0.13`) to `^8.4.3` (`8.4.3`) and removed `server.host: true` from `vite.config.ts` so the dev server binds strictly to `localhost` by default.
+- Fixed date-dependent selector collision in `src/pages/Progress.test.tsx` when day `10` appears inside the 14-day chart window.
+
 ### Daily session, progress tracking, rhythm feedback (2026-10-31)
 
 Plan: `30 Repos/conductor/plans/soufflet/_done/[DONE] soufflet-plan-seance-rythme-2026-11.md`.

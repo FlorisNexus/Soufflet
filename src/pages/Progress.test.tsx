@@ -29,6 +29,6 @@ describe('Progress', () => {
     expect(row.textContent).toContain('120 ms en retard')
     expect(row.textContent).toContain('précision 95 %')
     expect(row.querySelectorAll('svg polyline')).toHaveLength(2)
-    expect(screen.getByText('10')).toBeInTheDocument() // minutes in total
+    expect(screen.getByText('Minutes au total').previousElementSibling?.textContent).toBe('10') // minutes in total
   })
 })
